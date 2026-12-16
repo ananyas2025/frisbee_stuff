@@ -75,8 +75,9 @@ Plays the clip at quarter speed, on repeat. Close the window to stop. Run
 
 The laptop has little free disk space, and the stick is too slow to record
 onto directly. So `record.sh` records to `recordings/` and, at the end of each
-set, moves the clips to `/mnt/usb/frisbee_recordings/` if the stick is open
-there. `view.sh` finds clips in either place.
+set, copies the clips to `/mnt/usb/frisbee_recordings/` if the stick is open
+there. It deletes a laptop copy only after checking that the USB copy is
+identical. `view.sh` finds clips in either place.
 
 Open the stick (once after each restart or replug):
 

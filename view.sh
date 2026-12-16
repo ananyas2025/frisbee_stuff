@@ -19,12 +19,13 @@ if [ -z "$1" ] || [ ! -d "$clip" ]; then
     exit 1
 fi
 # A replayed clip uses the same names as the live camera, so they cannot run together.
-if pgrep -f realsense2_camera_node > /dev/null; then
+if pidof realsense2_camera_node > /dev/null; then
     echo "The camera is running. Stop it first (Ctrl+C in its terminal)."
     exit 1
 fi
 
-ros2 bag play $clip --loop --rate 0.25 > /dev/null 2>&1 &
+set -m                         # the replay must still obey the stop signal
+ros2 bag play $clip --loop --rate 0.25 < /dev/null > /dev/null 2>&1 &
 player=$!
+trap 'kill -INT -- -$player 2>/dev/null' EXIT    # stop the replay when this script ends
 ros2 run rqt_image_view rqt_image_view /camera/camera/color/image_raw 2> /dev/null
-kill $player    # viewer closed: stop the replay

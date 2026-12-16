@@ -19,7 +19,7 @@ CLIPS="empty_01 side_01 side_02 side_03 tilt_01 approach_01"
 EXPOSURE=100              # exposure in 0.1 ms: 10 ms = one flicker cycle of the lab lights
 GAIN=96                   # electronic brightness boost, 0 to 128
 SECONDS_AFTER_THROW=3.5   # keep recording this long after "THROW NOW"
-SAFETY_LIMIT=12           # every clip is force-stopped after this many seconds
+SAFETY_LIMIT=20           # every clip is force-stopped after this many seconds
 USB=/mnt/usb/frisbee_recordings
 TOPICS="/camera/camera/color/image_raw
         /camera/camera/color/camera_info
@@ -44,11 +44,13 @@ recorder=""    # process number of the running recorder, if any
 recording=""   # name of the clip being recorded, if any
 
 # Runs when the script ends for any reason (finished, q, Ctrl+C or an error):
-# stop the recorder and the camera, and delete a half-recorded clip.
+# stop the recorder and the camera, and delete a clip that was cut off before
+# it finished. The first line ignores further Ctrl+C, so cleanup always finishes.
 cleanup() {
+    trap '' INT HUP TERM
     if [ -n "$recorder" ]; then kill -INT $recorder 2>/dev/null; wait $recorder; fi
     if [ -n "$recording" ]; then rm -rf recordings/$recording; fi
-    if [ -n "$camera" ]; then kill -INT $camera 2>/dev/null; wait $camera; fi
+    if [ -n "$camera" ]; then kill -INT -- -$camera 2>/dev/null; wait $camera; fi
 }
 trap cleanup EXIT
 
@@ -78,7 +80,9 @@ start_camera() {
 }
 
 stop_camera() {
-    kill -INT $camera
+    # "ros2 run" starts the camera program as a child. The minus sign sends
+    # Ctrl+C to both of them (their process group), as a terminal would.
+    kill -INT -- -$camera
     wait $camera
     camera=""
 }
@@ -103,7 +107,14 @@ record_clip() {
         recorder=$!
 
         # Nothing is saved until the recorder has found the camera topics.
-        until grep -q "All requested topics are subscribed" /tmp/recorder.log; do sleep 0.5; done
+        for i in $(seq 20); do                  # wait up to 10 s
+            if grep -q "All requested topics are subscribed" /tmp/recorder.log; then break; fi
+            sleep 0.5
+        done
+        if ! grep -q "All requested topics are subscribed" /tmp/recorder.log; then
+            echo "The recorder could not find the camera. Details: /tmp/recorder.log"
+            exit 1
+        fi
 
         echo "2..."; sleep 1
         echo "1..."; sleep 1
@@ -115,9 +126,9 @@ record_clip() {
         sleep $SECONDS_AFTER_THROW
 
         kill -INT $recorder      # same as pressing Ctrl+C: stop and save
+        recording=""             # the clip is complete: never delete it now
         wait $recorder
         recorder=""
-        recording=""
         echo "Saved: recordings/$name"
 
         read -p "Keep it? Enter = yes, r = record again: " answer
@@ -130,10 +141,19 @@ move_to_usb() {
         echo "USB stick not open at /mnt/usb: the clips stay in recordings/."
         return
     fi
-    echo "Moving the $1 clips to the USB stick (about 3 minutes)..."
+    echo "Copying the $1 clips to the USB stick (about 3 minutes)..."
     mkdir -p $USB
-    mv recordings/$1_* $USB/ 2>/dev/null
-    echo "Done: $USB"
+    for clip in recordings/$1_*; do
+        name=$(basename $clip)
+        cp -r $clip $USB/ && sync
+        # Delete the laptop copy only if the USB copy is identical.
+        if diff -r $clip $USB/$name > /dev/null; then
+            rm -r $clip
+            echo "  $name: on the USB stick"
+        else
+            echo "  $name: copy FAILED, kept in recordings/"
+        fi
+    done
 }
 
 
@@ -145,7 +165,7 @@ for mode in $modes; do
         exit 1
     fi
 done
-if pgrep -f realsense2_camera_node > /dev/null; then
+if pidof realsense2_camera_node > /dev/null; then
     echo "The camera is already running in another terminal. Stop it there (Ctrl+C) first."
     exit 1
 fi
