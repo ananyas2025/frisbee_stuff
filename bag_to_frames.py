@@ -2,6 +2,9 @@
 
 Usage:
     python3 bag_to_frames.py 720p30_side_01
+
+The images go next to the clip: frames/<clip>/ for a clip in recordings/,
+or /mnt/usb/frisbee_frames/<clip>/ for a clip on the USB stick.
 """
 import os
 import sys
@@ -39,11 +42,25 @@ def read_color_frames(clip):
     return frames
 
 
+def save_frames(frames, folder):
+    """Save each image as a numbered PNG (0000.png, 0001.png, ...) in folder,
+    plus timestamps.csv, which says when each image was taken.
+    """
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "timestamps.csv"), "w") as csv_file:
+        csv_file.write("frame,timestamp\n")
+        for number, (timestamp, image) in enumerate(frames):
+            cv2.imwrite(os.path.join(folder, f"{number:04d}.png"), image)
+            csv_file.write(f"{number},{timestamp:.6f}\n")
+
+
 if __name__ == "__main__":
     name = sys.argv[1]
     clip = os.path.join("recordings", name)
+    folder = os.path.join("frames", name)
     if not os.path.isdir(clip):
         clip = os.path.join("/mnt/usb/frisbee_recordings", name)
+        folder = os.path.join("/mnt/usb/frisbee_frames", name)
 
     frames = read_color_frames(clip)
 
@@ -53,3 +70,6 @@ if __name__ == "__main__":
     height, width, _ = frames[0][1].shape
     print(f"{len(frames)} frames of {width}x{height}")
     print(f"{duration:.2f} s long, so about {(len(frames) - 1) / duration:.1f} frames per second")
+
+    save_frames(frames, folder)
+    print(f"Saved in {folder}/")

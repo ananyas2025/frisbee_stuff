@@ -1,5 +1,6 @@
 # Recordings are large (about 0.6 GB per clip): keep them out of git.
 recordings/
+frames/
 
 # Python
 __pycache__/
