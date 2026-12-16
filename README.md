@@ -68,7 +68,8 @@ per-frame metadata (frame number, exposure, gain). About 0.6 GB per clip.
 ./view.sh 720p30_side_01
 ```
 
-Plays the clip at quarter speed, on repeat. Close the window to stop. Run
+Plays the clip at quarter speed, on repeat. For normal speed add `1`
+(`./view.sh 720p30_side_01 1`); any number works, e.g. `0.5` for half speed. Close the window to stop. Run
 `./view.sh` with no name to list the clips. (The camera must be off.)
 
 ## USB stick

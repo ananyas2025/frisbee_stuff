@@ -1,7 +1,8 @@
 #!/bin/bash
-# Watch a recorded clip in slow motion (quarter speed, repeating):
+# Watch a recorded clip, repeating:
 #
-#     ./view.sh 720p30_side_01
+#     ./view.sh 720p30_side_01        # quarter speed (slow motion)
+#     ./view.sh 720p30_side_01 1      # normal speed (any number works, e.g. 0.5)
 #
 # Looks for the clip in recordings/, then on the USB stick.
 # Close the viewer window to stop.
@@ -25,7 +26,7 @@ if pidof realsense2_camera_node > /dev/null; then
 fi
 
 set -m                         # the replay must still obey the stop signal
-ros2 bag play $clip --loop --rate 0.25 < /dev/null > /dev/null 2>&1 &
+ros2 bag play $clip --loop --rate ${2:-0.25} < /dev/null > /dev/null 2>&1 &
 player=$!
 trap 'kill -INT -- -$player 2>/dev/null' EXIT    # stop the replay when this script ends
 ros2 run rqt_image_view rqt_image_view /camera/camera/color/image_raw 2> /dev/null
