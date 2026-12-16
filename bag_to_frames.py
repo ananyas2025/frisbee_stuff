@@ -42,6 +42,11 @@ def read_color_frames(clip):
         image = pixels.reshape(msg.height, msg.width, 3)    # rows x columns x (R, G, B)
         image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)      # OpenCV expects B, G, R
         frames.append((timestamp, image))
+
+    # Sometimes the first image is left over from the previous clip (seconds
+    # older than the rest). Drop it: real neighbouring frames are 1/30 s apart.
+    while len(frames) > 1 and frames[1][0] - frames[0][0] > 1.0:
+        frames.pop(0)
     return frames
 
 
