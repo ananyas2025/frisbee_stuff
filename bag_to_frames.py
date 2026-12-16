@@ -6,6 +6,7 @@ Usage:
 The images go next to the clip: frames/<clip>/ for a clip in recordings/,
 or /mnt/usb/frisbee_frames/<clip>/ for a clip on the USB stick.
 """
+import json
 import os
 import sys
 
@@ -13,9 +14,11 @@ import cv2
 import numpy as np
 import rosbag2_py
 from rclpy.serialization import deserialize_message
+from realsense2_camera_msgs.msg import Metadata
 from sensor_msgs.msg import Image
 
 COLOR_TOPIC = "/camera/camera/color/image_raw"
+METADATA_TOPIC = "/camera/camera/color/metadata"   # camera's notes on every frame
 
 
 def read_color_frames(clip):
@@ -40,6 +43,42 @@ def read_color_frames(clip):
         image = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)      # OpenCV expects B, G, R
         frames.append((timestamp, image))
     return frames
+
+
+def check_frames(clip, frames):
+    """Report frames lost during recording, and the exposure and gain the camera used.
+
+    The camera numbers every frame it takes (frame_number) and sends it, with the
+    exposure and gain, in a metadata message that has the same timestamp as the image.
+    If the images we have jump from camera frame 41 to 43, frame 42 was lost.
+    Returns the number of lost frames.
+    """
+    reader = rosbag2_py.SequentialReader()
+    reader.open(rosbag2_py.StorageOptions(uri=clip), rosbag2_py.ConverterOptions())
+    reader.set_filter(rosbag2_py.StorageFilter(topics=[METADATA_TOPIC]))
+
+    notes = {}                                        # timestamp -> the camera's notes
+    while reader.has_next():
+        topic, data, receive_time = reader.read_next()
+        msg = deserialize_message(data, Metadata)
+        timestamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        notes[timestamp] = json.loads(msg.json_data)  # text -> Python dictionary
+
+    # The notes of the images we actually have (skip any whose notes went missing).
+    frame_notes = [notes[timestamp] for timestamp, image in frames if timestamp in notes]
+    numbers = [note["frame_number"] for note in frame_notes]
+
+    lost = 0
+    for previous, current in zip(numbers, numbers[1:]):     # neighbouring pairs
+        if current - previous > 1:
+            print(f"  lost {current - previous - 1} frame(s) after camera frame {previous}")
+            lost += current - previous - 1
+    print(f"Lost frames: {lost} of {numbers[-1] - numbers[0] + 1}")
+
+    exposures = sorted({note["actual_exposure"] for note in frame_notes})
+    gains = sorted({note["gain_level"] for note in frame_notes})
+    print(f"Exposure used: {exposures} (100 = 10 ms), gain used: {gains}")
+    return lost
 
 
 def save_frames(frames, folder):
@@ -71,5 +110,6 @@ if __name__ == "__main__":
     print(f"{len(frames)} frames of {width}x{height}")
     print(f"{duration:.2f} s long, so about {(len(frames) - 1) / duration:.1f} frames per second")
 
+    check_frames(clip, frames)
     save_frames(frames, folder)
     print(f"Saved in {folder}/")
