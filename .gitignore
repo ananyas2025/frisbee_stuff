@@ -1,0 +1,10 @@
+# Recordings are large (about 0.6 GB per clip): keep them out of git.
+recordings/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors
+.vscode/
