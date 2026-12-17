@@ -31,7 +31,7 @@ pixel that looks different from it. The alternatives we considered:
 | **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall behind it would also be found. |
 | **Frame differencing** (compare each frame with the previous one) | A moving disc gives two half-blobs or a hollow ring (only the parts that changed between the two frames), and the centre lands between the old and new positions. That error always points the same way, so it does not average out when a flight path is fitted. A disc that moves slowly, or towards the camera, barely shows up at all. |
 | **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by its motion and the images are grainy in dim light. It also searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Instead we fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast and tolerates a blurry outline. |
-| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | They use the same idea with more machinery: several possible background colours per pixel, and built-in shadow marking. They have more settings and are harder to explain step by step. Our simple version passes at 720p. MOG2's shadow marking will be compared at the shadow test. |
+| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | They use the same idea with more machinery (see [MOG2](#mog2-a-candidate-for-the-shadow-problem) below). They have more settings and are harder to explain step by step. With its default settings, MOG2 did clearly worse on our clips: 94% recall / 99% precision at 720p and 73% / 32% at 480p, against 100 / 100 and 93 / 93 for our version ([review](docs/da_review_2026-12-17_background_update.md)). Its shadow marking may still help, so it will be tried at the shadow test. |
 | **Deep learning** | Outside the project's scope (classical computer vision only), and would need thousands of labelled images. |
 
 Colour (all three channels) is used instead of grey brightness because the red
@@ -211,6 +211,32 @@ Red ellipse = detector (yellow = partial, near the image edge), green box = hand
 - No disc orientation: the ellipse's angle has not been checked against reality.
 - Not real-time: it runs on saved images, and its speed has not been measured.
 
+### MOG2: a candidate for the shadow problem
+
+OpenCV's `cv2.createBackgroundSubtractorMOG2` is a ready-made background subtractor
+(Zivkovic, 2004, building on Stauffer & Grimson, 1999). It works like ours, with two additions:
+
+- **Several possible background colours per pixel.** Instead of one background
+  colour, each pixel remembers a few typical colours (each a bell curve with a
+  weight for how often it is seen). A new colour that matches a frequent one is
+  background; anything else is foreground. This helps with backgrounds that
+  change back and forth, like flickering screens or moving leaves. Our scene
+  hardly needs it.
+- **Shadow marking** (`detectShadows=True`). A shadow makes a surface **darker but
+  keeps its colour tone**: a shadowed red brick is still red, just dimmer. MOG2
+  checks each foreground pixel for exactly that, and marks such pixels as "shadow"
+  (value 127 in its mask) instead of "object" (255). The shadow pixels can then be
+  ignored before the biggest blob is chosen. The risk: a dark frisbee on a light
+  wall can also look like "the same colour, only darker", and be removed with
+  the shadows.
+
+It also keeps updating its background, set by its `history` (how many frames it
+remembers), much like our `update_background`.
+
+At the shadow test, it will be compared with our detector on clips with strong
+shadows. A simpler alternative is to add the same "darker but same colour" test
+to our own detector.
+
 ## USB stick
 
 `record.sh` records to `recordings/` and, at the end of each set, copies the
@@ -240,7 +266,7 @@ Before unplugging it: `sudo umount /mnt/usb`.
 
 ## Next steps
 
-1. **Shadow test:** stop the frisbee's shadow from being picked instead of the frisbee.
+1. **Shadow test:** stop shadows from being picked instead of the frisbee. One option to try is OpenCV's MOG2 with its shadow marking switched on (see below).
 2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes.
 3. **Tracking:** link detections across frames into a flight path.
 4. **Later stages:** disc orientation from the ellipse, depth, multiple cameras, real time.
