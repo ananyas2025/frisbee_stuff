@@ -21,6 +21,20 @@ estimating the disc's tilt later.
 The method doesn't assume the frisbee's colour. It works for any disc that looks
 different from what's behind it.
 
+**A second method was compared:** three-frame differencing (each frame compared
+with the frames `gap` frames before and after it; `three_frame.py`). Scored the same
+way, recall / precision in %:
+
+| | 720p30 | 480p60 |
+|---|---|---|
+| Background subtraction (above) | 100 / 100 | 90.7 / 94.9 |
+| Three-frame, consecutive frames (gap 1) | 97.6 / 100 | 38.2 / 65.0 |
+| Three-frame, gap 3 | 100 / 100 | 86.8 / 96.7, but each detection is delayed by 3 frames (50 ms) |
+
+With consecutive frames at 60 fps, the plain-coloured disc overlaps itself between
+frames and only thin crescents change; a larger gap recovers this. No method has been
+chosen yet; see the [README](../README.md#two-detection-methods-compared) for pros and cons.
+
 ## How it was tested
 
 - **Data:** 10 pilot throws in a dim lab, 5 at 1280×720 / 30 fps and 5 at 848×480 / 60 fps (exposure 10 ms to cancel light flicker, gain 96). The frisbee centre was marked by hand in about 320 frames.

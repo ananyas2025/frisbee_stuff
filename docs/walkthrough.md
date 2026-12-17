@@ -232,9 +232,11 @@ blur stretching the disc. A fraction of D also works at any resolution or distan
 
 ---
 
-## 4. Choosing the detection method
+## 4. The detection methods
 
-### Background subtraction
+We built and compared two methods. No choice has been made between them yet.
+
+### Method A: background subtraction
 
 Think of a "spot the difference" puzzle. With a photo of the empty room, anything
 in a new photo that differs from it must be something new, such as the frisbee.
@@ -247,44 +249,77 @@ in a new photo that differs from it must be something new, such as the frisbee.
 This works only because the camera does not move. If it did, every pixel would
 change.
 
-### The alternatives
+### Method B: three-frame differencing (`three_frame.py`)
+
+Compare each frame with the frame `gap` frames before and the frame `gap` frames
+after it. **`three_frame_difference(before, current, after)`** takes, for each pixel,
+the *smaller* of its two colour differences. Where the frisbee is now, the pixel
+differs from both other frames. Where it only was (or only will be), it differs
+from just one of them, so taking the smaller keeps only the frisbee's current
+position. **`detect_clip_three_frame(name, gap)`** works like `detect_clip`:
+the threshold is measured from the first second in the same way, and the same
+`find_frisbee` is run on every frame. `gap = 1` means three consecutive frames,
+the classic version and the project's original plan.
+
+### Other methods considered
 
 | Method | Why we did not use it |
 |---|---|
 | **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall would also be found. |
-| **Frame differencing** | See below. |
 | **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by motion and grainy in dim light. It searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. We fit an ellipse to the blob's outline with `cv2.fitEllipse` instead, which is fast and tolerates a blurry outline. |
 | **Ready-made background subtractors** (OpenCV's MOG2) | Same idea, more settings, harder to explain step by step. With default settings it did clearly worse on our clips: 73% recall / 32% precision at 480p, against 93% / 93% for ours ([review](da_review_2026-12-17_background_update.md)). Its shadow marking may still help (section 9). |
 | **Deep learning** | Outside the project's scope (classical computer vision), and would need thousands of labelled images. |
 
-### Why not frame differencing
+### How the two compare
 
-Frame differencing compares each frame with **the previous frame**, so only what
-changed between two frames shows up. A disc of one colour, moving right by about
-half its width:
+Scored by the same rules on the same clips (recall / precision, %; full tables in
+the [README](../README.md#two-detection-methods-compared)):
+
+| Method | 720p30 | 480p60 | Delay |
+|---|---|---|---|
+| A. Background subtraction | 100 / 100 | 90.7 / 94.9 | none |
+| B. Three-frame, gap 1 (consecutive) | 97.6 / 100 | 38.2 / 65.0 | 1 frame |
+| B. Three-frame, gap 3 | 100 / 100 | 86.8 / 96.7 | 3 frames (50 ms at 60 fps) |
+
+**Why gap 1 fails at 60 fps: the hollow middle.** A frisbee is one plain colour.
+Where the disc covers the same pixels in two compared frames, nothing changes there:
 
 ```
-previous frame:    ●●●●●●
-current frame:          ●●●●●●
-difference:        ●●●       ●●●
-                   (was here,   (is here,
-                    now gone)    was not before)
+frame t-1:    ●●●●●●
+frame t:        ●●●●●●            moved by 1/3 of its width
+changed:      ●●    ●●            only thin crescents; the middle is missing
 ```
 
-The middle, covered in both frames by the same colour, shows no change. So:
+At 30 fps the disc moves about 0.6 of its width per frame, so most of it lands on
+new pixels. At 60 fps it moves only about 0.3 of its width, and mostly crescents
+are left. Comparing frames further apart (gap 2–3) restores a movement of about one
+disc width, and recall recovers. The right gap therefore depends on the frame rate
+and on the throw's speed and distance. Each extra frame of gap delays every
+detection by one frame, because the method must wait for frame t+gap.
 
-1. **Two crescents instead of one disc**, and the ellipse fit describes the wrong shape.
-2. **The centre is always behind the frisbee.** The blob spans the old and new
-   positions, so its centre is half a step behind. At 5 m/s and 30 fps the disc
-   moves about 17 cm (about 0.6 D) per frame, so the centre is off by about
-   **0.3 D**: outside our tolerance by itself, and always in the same direction.
-   Random errors cancel out when a flight path is fitted; this error does not.
-3. **Slow or approaching throws nearly vanish.** A disc flying towards the camera
-   hardly moves in the image, so almost nothing changes.
+**Why we first expected frame differencing to fail.** Before testing it, we expected:
 
-Background subtraction compares with the *empty scene*, so the whole disc differs,
-however slowly it moves. Frame differencing's advantage, adapting instantly to
-lighting changes, is mostly recovered by `update_background` (section 5).
+1. the hollow middle (above);
+2. the centre lagging behind the frisbee, as in plain *two*-frame differencing, where the blob covers both the old and the new position;
+3. approaching throws vanishing, because they hardly move in the image;
+4. and an early simulation with consecutive frames gave poor results.
+
+The first DA review called that simulation unfair (consecutive frames only). On real
+clips:
+
+- (1) is real for gap 1 at 60 fps, and a larger gap fixes it;
+- (2) does not apply to the three-frame version: its centre error is as small as A's;
+- (3) did not happen (93% recall on the 480p approach throw with gap 3).
+
+**Pros and cons in short:**
+
+- **A:** sees the whole disc at any speed and adds no delay, but needs an empty first second to learn the scene.
+- **B:** needs no picture of the empty scene and ignores still shadows at once, but needs a gap that suits the speed and delays every detection.
+
+Both keep only the biggest blob, so a bigger moving shadow can win with either.
+At 480p, B made fewer wrong detections (the pillar shadow and edge-clutter clips)
+but missed more frames (the dark wall). The likely ranges overlap, so neither is
+clearly better on these clips.
 
 ### Why colour and not grey
 

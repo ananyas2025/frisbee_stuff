@@ -12,31 +12,125 @@ but not used yet.
 1. **Record** throws with the camera as ROS bags.
 2. **Turn each clip into images**, and check them for lost frames.
 3. **Mark the frisbee by hand** in the frames where it is visible: these are the "right answers".
-4. **Detect the frisbee** in every frame:
-   - learn what the empty scene looks like;
-   - find the biggest blob whose colour differs from it;
-   - fit an ellipse to that blob.
+4. **Detect the frisbee** in every frame, with one of two methods that we compared:
+   - **A. Background subtraction:** compare each frame with a learned picture of the empty scene.
+   - **B. Three-frame differencing:** compare each frame with the frames shortly before and after it.
 
-   The method doesn't assume the frisbee's colour.
+   Both then take the biggest blob of changed pixels and fit an ellipse to it.
+   Neither assumes the frisbee's colour.
 5. **Score the detector** against the hand marks ([docs/success_definition.md](docs/success_definition.md)).
 
-## Why this method
+## Two detection methods, compared
 
-The camera does not move, so the simplest reliable way to find a moving object is
-**background subtraction**: learn what the empty scene looks like, then flag every
-pixel that looks different from it. The alternatives we considered:
+The camera does not move, so the frisbee can be found by looking for pixels that
+change. We built and scored two ways of doing that. Everything after that first
+step is shared: the same threshold rule, speck removal, biggest-blob choice,
+ellipse fit and scoring. **No method has been chosen yet**: the comparison will be
+repeated on new recordings ([DA review of the two methods](docs/da_review_2026-12-17_two_methods.md)).
 
-| Method | Why we did not use it |
+**A. Background subtraction** (`detect.py`). Learn a picture of the empty scene
+from the first second of the clip, then compare every frame with it. The empty
+scene is updated slowly (time constant 0.25 s) so that slow changes such as
+shadows are absorbed.
+
+**B. Three-frame differencing** (`three_frame.py`). Compare every frame with the
+frame `gap` frames before it and the frame `gap` frames after it. Only pixels that
+changed in *both* comparisons are kept: that is where the frisbee is now.
+
+```text
+gap 1:  frames t-1, t, t+1   (three consecutive frames: the classic version)
+gap 2:  frames t-2, t, t+2
+gap 3:  frames t-3, t, t+3
+```
+
+### Performance (pilot clips, 5 throws + 1 empty clip per mode)
+
+Recall / precision in %. Targets: recall ≥ 90%, precision ≥ 95%.
+
+| Method | 720p30 | 480p60 | Longest gap at 480p | Delay before a detection |
+|---|---|---|---|---|
+| A. Background subtraction | 100 / 100 | 90.7 / 94.9 | 101 ms | none |
+| B. Three-frame, gap 1 (consecutive) | 97.6 / 100 | **38.2 / 65.0** | 319 ms | 1 frame (33 ms / 17 ms) |
+| B. Three-frame, gap 2 | 100 / 100 | 84.3 / 96.1 | 167 ms | 2 frames (67 ms / 33 ms) |
+| B. Three-frame, gap 3 | 100 / 100 | 86.8 / 96.7 | 167 ms | 3 frames (100 ms / 50 ms) |
+| B. Three-frame, gap 4 | 100 / 100 | 85.3 / 94.1 | 151 ms | 4 frames (133 ms / 67 ms) |
+
+Neither method produced a false alarm in the empty clips, and the median centre
+error is 3.4–5.1% of the frisbee's width for both (gap 2 or more).
+
+At 480p the two methods fail on different clips (A vs B with gap 3):
+
+| 480p60 clip | A | B, gap 3 | Main difficulty |
+|---|---|---|---|
+| side_01 | 83.7 / 100 | 77.6 / 97.4 | Disc passes a dark wall |
+| side_02 | 100 / 100 | 100 / 100 | |
+| side_03 | 91.8 / 97.8 | 79.6 / 97.5 | |
+| tilt_01 | 87.8 / 87.8 | 91.8 / 91.8 | Frisbee's shadow on a white pillar |
+| approach_01 | 96.6 / 90.3 | 93.1 / 100 | Small blobs at the image edge |
+
+The likely ranges of the 480p scores overlap (A: recall 86–94%, precision 91–97%;
+B gap 3: recall 81–91%, precision 93–98%), so with this few frames neither method
+is clearly better.
+
+### Where three-frame differencing fails, and how the gap fixes it
+
+A frisbee is one plain colour. Where the disc covers the same pixels in two
+compared frames, those pixels do not change, so they are not detected:
+
+```text
+frame t-1:    ●●●●●●
+frame t:        ●●●●●●            moved by 1/3 of its width
+changed:      ●●    ●●            only thin crescents; the middle is missing
+```
+
+How far the disc moves between the compared frames decides how much of it is seen:
+
+- **30 fps, gap 1:** the disc moves about 0.6 of its width per frame. Most of it lands on new pixels, so it is found (97.6% recall).
+- **60 fps, gap 1:** the frames are twice as close in time, so it moves only about 0.3 of its width. Mostly crescents are left, which are missed or misplaced (38.2% recall).
+- **60 fps, gap 2–3:** comparing frames further apart restores a movement of about one disc width, and recall recovers to 84–87%.
+
+The gap that works depends on how far the disc moves per frame, so it depends on
+the frame rate and on the speed and distance of the throw. A slower throw would need
+a larger gap. Each extra frame of gap also delays every detection by one frame,
+because the method has to wait for frame t+gap.
+
+### Pros and cons
+
+| | A. Background subtraction | B. Three-frame differencing |
+|---|---|---|
+| **Pros** | Sees the whole disc at any speed, even slow or approaching. No delay. One setting (update speed, in seconds, the same at any frame rate). Higher recall at 480p. | No picture of the empty scene needed, so people or objects may be in view at the start. Shadows and light changes that do not move are ignored at once. Higher precision at 480p (fewer wrong detections on the pillar-shadow and edge-clutter clips). |
+| **Cons** | Needs the first second to be empty to learn the scene. Slow changes take about 0.25 s to be absorbed. A frisbee that hovers in place slowly fades into the background. | The gap must suit the speed: gap 1 fails at 60 fps. Every detection is delayed by the gap (50 ms at 60 fps with gap 3). A disc that moves slowly, or hovers, shows little or no change. Twice as many image comparisons per frame. |
+| **Both** | Keep only the biggest blob, so a bigger moving shadow (such as the frisbee's own) can still win. Need the frisbee's colour to differ from what is behind it. | |
+
+### Why we first expected frame differencing to fail
+
+The original plan was three-frame differencing with consecutive frames (gap 1).
+Before testing it, we expected it to fail, for these reasons:
+
+1. **The hollow middle.** A plain-coloured disc that overlaps itself between frames leaves its middle unchanged (diagram above).
+2. **The centre lagging behind.** In plain *two*-frame differencing, the blob covers the old and the new position, so its centre is half a step behind the frisbee, always in the same direction.
+3. **Slow and approaching throws.** A disc flying towards the camera hardly moves in the image, so little changes between frames.
+4. **An early simulation** with consecutive frames gave poor results. The first DA review called this test unfair: it used consecutive frames only, while the standard fix is a larger gap.
+
+What the comparison on real clips showed:
+
+- (1) is real, but only when the disc moves much less than its width between the compared frames (gap 1 at 60 fps), and a larger gap fixes it.
+- (2) applies to two-frame differencing, not to the three-frame version: B's median centre error is as small as A's.
+- (3) did not happen on our approach throws (93% recall at 480p with gap 3).
+- (4) holds for consecutive frames at 60 fps, but not for consecutive frames at 30 fps, or for a larger gap.
+
+### Other methods considered
+
+| Method | Why it was not used |
 |---|---|
 | **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall behind it would also be found. |
-| **Frame differencing** (compare each frame with the previous one) | A moving disc gives two half-blobs or a hollow ring (only the parts that changed between the two frames), and the centre lands between the old and new positions. That error always points the same way, so it does not average out when a flight path is fitted. A disc that moves slowly, or towards the camera, barely shows up at all. |
-| **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by its motion and the images are grainy in dim light. It also searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Instead we fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast and tolerates a blurry outline. |
-| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | They use the same idea with more machinery (see [MOG2](#mog2-a-candidate-for-the-shadow-problem) below). They have more settings and are harder to explain step by step. With its default settings, MOG2 did clearly worse on our clips: 94% recall / 99% precision at 720p and 73% / 32% at 480p, against 100 / 100 and 93 / 93 for our version ([review](docs/da_review_2026-12-17_background_update.md)). Its shadow marking may still help, so it will be tried at the shadow test. |
+| **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by its motion and the images are grainy in dim light. It also searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Both methods instead fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast and tolerates a blurry outline. A Hough-style fit may still help later to get a better ellipse *shape* for cut-off or broken blobs. |
+| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | The same idea as A with more machinery (see [MOG2](#mog2-a-candidate-for-the-shadow-problem) below). With its default settings, MOG2 did clearly worse on our clips: 94% recall / 99% precision at 720p and 73% / 32% at 480p ([review](docs/da_review_2026-12-17_background_update.md)). Its shadow marking may still help, so it will be tried at the shadow test. |
 | **Deep learning** | Outside the project's scope (classical computer vision only), and would need thousands of labelled images. |
 
-Colour (all three channels) is used instead of grey brightness because the red
-frisbee and the red brick have almost the same brightness but different colours
-([review](docs/da_review_2026-12-16_data.md)).
+Both methods use colour (all three channels) instead of grey brightness, because
+the red frisbee and the red brick have almost the same brightness but different
+colours ([review](docs/da_review_2026-12-16_data.md)).
 
 ## Folders
 
@@ -46,7 +140,8 @@ frisbee_vision/
 ├── view.sh            # watch a recorded clip
 ├── bag_to_frames.py   # step 2: clip -> numbered PNG images + timestamps, check lost frames
 ├── label_frames.py    # step 3: mark the frisbee by hand, saved in labels/
-├── detect.py          # step 4: the detector
+├── detect.py          # step 4: the detector (method A, background subtraction)
+├── three_frame.py     # step 4: method B, three-frame differencing, and its scores
 ├── evaluate.py        # step 5: score the detector against labels/
 ├── show_detections.py # play a clip with the detected frisbee drawn on it
 ├── labels/            # hand-marked frisbee boxes, one CSV per clip
@@ -136,6 +231,8 @@ It refuses to overwrite an existing file, so delete it first to redo a clip.
 
 ## 4. Detect the frisbee
 
+**Method A, background subtraction:**
+
 ```bash
 python3 detect.py 720p30_side_01
 ```
@@ -151,6 +248,20 @@ one function each in `detect.py`:
 | `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse. Flags it as *partial* if it comes within 1.5% of the image width of the edge: its shape is then wrong and its centre lies inward. The 1.5% was chosen on only 6 examples and caught 75% of cut-off discs on clips it was not tuned on (see the edge-flag DA review) |
 | `update_background` | Blends each frame into the empty scene, so slow changes like shadows and daylight are absorbed (time constant 0.25 s) |
 
+**Method B, three-frame differencing:**
+
+```bash
+python3 three_frame.py     # scores gaps of 1 to 4 frames on all clips, about 6 minutes
+```
+
+| Function | What it does |
+|---|---|
+| `three_frame_difference` | For each pixel of frame t: the smaller of its colour differences to frame t-gap and to frame t+gap, so only pixels that changed in both comparisons stand out |
+| `detect_clip_three_frame` | Like `detect_clip`: measures the threshold from the first second in the same way, then runs `find_frisbee` (from `detect.py`) on every frame's three-frame difference |
+
+`evaluate()` takes the detector to score as an option, so both methods are scored
+by exactly the same rules.
+
 ## 5. Score the detector
 
 ```bash
@@ -164,7 +275,8 @@ if its centre is within a quarter of the frisbee's width of the hand-marked cent
 False alarms are counted in the frisbee-free frames of the throw clips and in
 the two empty clips (`empty_01`), where nothing should ever be detected.
 
-**Current results (pilot clips, 17 Dec 2026):**
+**Current results of method A (pilot clips, 17 Dec 2026).** For method B, see
+[Two detection methods, compared](#two-detection-methods-compared).
 
 | | Recall (≥ 90%) | Precision (≥ 95%) | False alarms (≤ 1/100) | Centre error (≤ 10% of width) | |
 |---|---|---|---|---|---|
@@ -188,18 +300,19 @@ Red ellipse = detector (yellow = partial, near the image edge), green box = hand
 
 ## Limitations
 
-**What the detector cannot handle yet**
+**What the detector cannot handle yet** (both methods, unless stated)
 
-- **Shadows and other moving things.** The detector keeps only the biggest blob that differs from the background. If a shadow (of the frisbee, the thrower or anyone else) or a person in view makes a bigger blob than the frisbee, that is reported instead. This happened with the pillar shadow at 480p, and in brighter light shadows get darker, so this will get worse.
+- **Shadows and other moving things.** Both methods keep only the biggest blob of changed pixels. If a shadow (of the frisbee, the thrower or anyone else) or a person in view makes a bigger blob than the frisbee, that is reported instead. This happened with the pillar shadow at 480p, and in brighter light shadows get darker, so this will get worse.
 - **Low contrast.** The frisbee is found only where its colour differs from what is behind it. In front of a similar colour (the dark wall at 480p) it can disappear.
 - **Blobs that break apart.** When parts of the disc are faint, its blob can split into pieces. Only the biggest piece is kept, so the ellipse is too small or wrongly shaped.
 - **Cut-off discs.** `fitEllipse` always returns an ellipse, even for half a disc. Near the image edge, detections are flagged *partial*: their shape is wrong and their centre lies inward. The flag misses some cut-off discs (about 25% on clips it was not tuned on).
-- **A still camera and an empty start.** The camera must not move, and nothing may move in view during the first second of each clip, when the empty scene is learned.
-- **Slow or hovering objects.** The background slowly takes in anything that stays still (time constant 0.25 s). A frisbee that slows down or hovers in place would gradually fade from the detections.
+- **A still camera and a calm start.** The camera must not move. Method A needs nothing moving in view during the first second, when the empty scene is learned. Method B uses the first second only to measure the camera's noise.
+- **Slow or hovering objects.** Method A slowly takes anything that stays still into the background (time constant 0.25 s). Method B sees only change, so a slow disc shows little of it. A frisbee that slows down or hovers would fade from the detections with either method.
+- **Delay (method B).** Each detection has to wait for the frame `gap` frames later: 50 ms at 60 fps with gap 3.
 
 **What has not been tested yet**
 
-- **Tuned and tested on the same clips.** All scores come from the same 10 clips the method was developed on. Most settings measure themselves (threshold, background), but some choices, such as the edge margin, were made while looking at these clips. A fair test needs new clips.
+- **Tuned and tested on the same clips.** All scores come from the same 10 clips the methods were developed on. Most settings measure themselves (threshold, background), but some choices, such as the edge margin, method A's update speed and method B's gap, were made while looking at these clips. A fair test needs new clips.
 - **One pilot session.** One room, dim light, one red frisbee, throws at about 1.5–2 m. The camera settings (exposure 10 ms to match 50 Hz mains lighting, gain 96) were chosen by hand for this room.
 - **Unmatched throws.** The 720p and 480p throws were different throws, so the two modes cannot be compared fairly yet.
 - **Few frames.** Each mode has only a few hundred frisbee frames, so the scores are uncertain by several percent (see the ranges printed by `evaluate.py`).
@@ -211,7 +324,7 @@ Red ellipse = detector (yellow = partial, near the image edge), green box = hand
 - One camera.
 - No tracking: each frame is handled on its own.
 - No disc orientation: the ellipse's angle has not been checked against reality.
-- Not real-time: it runs on saved images, and its speed has not been measured.
+- Not real-time yet: it runs on saved images. Method A takes 16 ms per frame at 720p and 7 ms at 480p (one processor core), so it can keep up with the camera; method B has not been timed.
 
 ## MOG2: a candidate for the shadow problem
 
@@ -270,6 +383,6 @@ Before unplugging it: `sudo umount /mnt/usb`.
 ## Next steps
 
 1. **Shadow test:** stop shadows from being picked instead of the frisbee. One option to try is OpenCV's MOG2 with its shadow marking switched on (see the MOG2 section above).
-2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes.
+2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes. Compare methods A and B again on these new clips, which neither was tuned on.
 3. **Tracking:** link detections across frames into a flight path.
 4. **Later stages:** disc orientation from the ellipse, depth, multiple cameras, real time.
