@@ -92,28 +92,38 @@ def frames_per_second(folder):
     return (len(times) - 1) / (times[-1] - times[0])
 
 
-if __name__ == "__main__":
-    name = sys.argv[1]
+def detect_clip(name):
+    """Run the detector on a whole clip.
+
+    The first 60 frames are used to learn the empty scene and the noise level.
+    Returns a dictionary: frame number -> ellipse (or None) for every later frame.
+    """
     folder = os.path.join("/mnt/usb/frisbee_frames", name)
     count = len([f for f in os.listdir(folder) if f.endswith(".png")])
 
-    def load(number):
-        return cv2.imread(os.path.join(folder, f"{number:04d}.png"))
-
-    # Learn the empty scene and the noise level from the first 60 frames.
-    first_images = [load(number) for number in range(60)]
+    first_images = [load_frame(folder, number) for number in range(60)]
     background = make_background(first_images)
     threshold = measure_threshold(first_images, background)
     rate = 1 / (UPDATE_SECONDS * frames_per_second(folder))
     height, width = background.shape[:2]
     min_area = MIN_AREA * width * height
-    print(f"Threshold {threshold:.1f}, update rate {rate:.3f}, smallest blob {min_area:.0f} px")
 
-    # Look for the frisbee in every later frame, then update the background.
+    found = {}
     for number in range(60, count):
-        image = load(number)
-        ellipse = find_frisbee(colour_difference(image, background), threshold, min_area)
+        image = load_frame(folder, number)
+        found[number] = find_frisbee(colour_difference(image, background), threshold, min_area)
+        update_background(background, image, rate)
+    return found
+
+
+def load_frame(folder, number):
+    """Read frame number from a clip's folder of PNG images."""
+    return cv2.imread(os.path.join(folder, f"{number:04d}.png"))
+
+
+if __name__ == "__main__":
+    found = detect_clip(sys.argv[1])
+    for number, ellipse in found.items():
         if ellipse is not None:
             (x, y), (axis_1, axis_2), angle = ellipse
             print(f"frame {number}: centre ({x:.0f}, {y:.0f}), axes {axis_1:.0f} x {axis_2:.0f} px, angle {angle:.0f}")
-        update_background(background, image, rate)
