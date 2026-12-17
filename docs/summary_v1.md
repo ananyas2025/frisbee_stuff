@@ -32,8 +32,9 @@ way, recall / precision in %:
 | Three-frame, gap 3 | 100 / 100 | 86.8 / 96.7, but each detection is delayed by 3 frames (50 ms) |
 
 With consecutive frames at 60 fps, the plain-coloured disc overlaps itself between
-frames and only thin crescents change; a larger gap recovers this. No method has been
-chosen yet; see the [README](../README.md#two-detection-methods-compared) for pros and cons.
+frames and only thin crescents change; a larger gap recovers this. On these clips the
+two methods cannot be told apart (paired test p = 0.057 at 480p, and B improves with
+a lower threshold margin). No method has been chosen yet; see the [README](../README.md#two-detection-methods-compared) for pros and cons.
 
 ## How it was tested
 

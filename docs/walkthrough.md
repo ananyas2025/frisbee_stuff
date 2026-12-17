@@ -292,9 +292,10 @@ changed:      ●●    ●●            only thin crescents; the middle is mis
 
 At 30 fps the disc moves about 0.6 of its width per frame, so most of it lands on
 new pixels. At 60 fps it moves only about 0.3 of its width, and mostly crescents
-are left. Comparing frames further apart (gap 2–3) restores a movement of about one
-disc width, and recall recovers. The right gap therefore depends on the frame rate
-and on the throw's speed and distance. Each extra frame of gap delays every
+are left. Comparing frames further apart (gap 2–3) increases that movement, and
+recall recovers. The right gap therefore depends on the frame rate
+and on the throw's speed and distance: B works once the disc moves at least about
+half its own length between the compared frames. Each extra frame of gap delays every
 detection by one frame, because the method must wait for frame t+gap.
 
 **Why we first expected frame differencing to fail.** Before testing it, we expected:
@@ -318,8 +319,10 @@ clips:
 
 Both keep only the biggest blob, so a bigger moving shadow can win with either.
 At 480p, B made fewer wrong detections (the pillar shadow and edge-clutter clips)
-but missed more frames (the dark wall). The likely ranges overlap, so neither is
-clearly better on these clips.
+but missed more frames (the dark wall). A paired test gives p = 0.057, so neither is
+clearly better on these clips, and B's result improves with a lower threshold margin
+(the shared rule was designed for A). Details in the
+[DA review of the two methods](da_review_2026-12-17_two_methods.md).
 
 ### Why colour and not grey
 

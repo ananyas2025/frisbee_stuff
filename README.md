@@ -36,9 +36,11 @@ shadows are absorbed.
 **B. Three-frame differencing** (`three_frame.py`). Compare every frame with the
 frame `gap` frames before it and the frame `gap` frames after it. Only pixels that
 changed in *both* comparisons are kept: that is where the frisbee is now.
+(Classic systems such as Collins et al., 2000, use only *past* frames, t-2, t-1
+and t, so they do not wait for a later frame; see the pros and cons below.)
 
 ```text
-gap 1:  frames t-1, t, t+1   (three consecutive frames: the classic version)
+gap 1:  frames t-1, t, t+1   (three consecutive frames)
 gap 2:  frames t-2, t, t+2
 gap 3:  frames t-3, t, t+3
 ```
@@ -68,9 +70,22 @@ At 480p the two methods fail on different clips (A vs B with gap 3):
 | tilt_01 | 87.8 / 87.8 | 91.8 / 91.8 | Frisbee's shadow on a white pillar |
 | approach_01 | 96.6 / 90.3 | 93.1 / 100 | Small blobs at the image edge |
 
-The likely ranges of the 480p scores overlap (A: recall 86–94%, precision 91–97%;
-B gap 3: recall 81–91%, precision 93–98%), so with this few frames neither method
-is clearly better.
+**Neither method is clearly better on these clips**
+([DA review](docs/da_review_2026-12-17_two_methods.md)):
+
+- **720p cannot separate them.** Both found the frisbee in all 85 scored frames.
+- **480p, A vs B with gap 3:** A was right and B wrong in 11 frames; B was right and A wrong in 3. A paired test gives p = 0.057, just short of the usual 0.05 for a real difference. B with gap 1 is clearly worse (p < 10⁻²⁶).
+- **The comparison is not fully fair to B.** Both use the same threshold rule (1.25 × the noise level), which was designed for A. B compares two noisy frames instead of a smooth background picture, so its threshold comes out about 10% higher and it loses faint frames first. With a lower margin, B catches up (480p, all clips, recall / precision / false alarms in 1,459 frisbee-free frames):
+
+  | Threshold margin | A | B, gap 3 |
+  |---|---|---|
+  | 1.0 × noise level | 95.6 / 75.0 / 57 | 93.6 / 96.0 / 0 (meets every target) |
+  | 1.1 × noise level | 93.6 / 90.1 / 12 | 90.7 / 96.4 / 0 |
+  | **1.25 × noise level (used)** | **90.7 / 94.9 / 2** | **86.8 / 96.7 / 0** |
+
+  This sweep was itself done on the same clips, so it shows that the result depends on a setting, not that B is better.
+- **Choosing the gap on the scored clips flatters B slightly.** Choosing it on 4 clips and scoring the fifth gives 83.8% recall at 480p instead of 86.8%. Gaps 2, 3 and 4 do not differ significantly.
+- **Shape:** A's ellipses fit the hand-marked boxes slightly better at 480p (overlap 0.72 vs 0.67). The centre error is about equal.
 
 ### Where three-frame differencing fails, and how the gap fixes it
 
@@ -87,19 +102,22 @@ How far the disc moves between the compared frames decides how much of it is see
 
 - **30 fps, gap 1:** the disc moves about 0.6 of its width per frame. Most of it lands on new pixels, so it is found (97.6% recall).
 - **60 fps, gap 1:** the frames are twice as close in time, so it moves only about 0.3 of its width. Mostly crescents are left, which are missed or misplaced (38.2% recall).
-- **60 fps, gap 2–3:** comparing frames further apart restores a movement of about one disc width, and recall recovers to 84–87%.
+- **60 fps, gap 2–3:** comparing frames further apart increases the movement between the compared frames, and recall recovers to 84–87%.
 
-The gap that works depends on how far the disc moves per frame, so it depends on
-the frame rate and on the speed and distance of the throw. A slower throw would need
-a larger gap. Each extra frame of gap also delays every detection by one frame,
+Measured from the hand marks, B works once the disc moves **at least about half its
+own length** between the compared frames: below that, 42% of frames are correct at
+480p; above it, 83–89%, with no further gain. For our 27 cm disc that means a gap of
+at least 0.135 m ÷ speed (in seconds). Set in seconds, this rule carries over to any
+frame rate; set in frames, it does not. A slower throw needs a larger gap, and a disc
+that flies straight at the camera, or stops, defeats B. Each extra frame of gap also delays every detection by one frame,
 because the method has to wait for frame t+gap.
 
 ### Pros and cons
 
 | | A. Background subtraction | B. Three-frame differencing |
 |---|---|---|
-| **Pros** | Sees the whole disc at any speed, even slow or approaching. No delay. One setting (update speed, in seconds, the same at any frame rate). Higher recall at 480p. | No picture of the empty scene needed, so people or objects may be in view at the start. Shadows and light changes that do not move are ignored at once. Higher precision at 480p (fewer wrong detections on the pillar-shadow and edge-clutter clips). |
-| **Cons** | Needs the first second to be empty to learn the scene. Slow changes take about 0.25 s to be absorbed. A frisbee that hovers in place slowly fades into the background. | The gap must suit the speed: gap 1 fails at 60 fps. Every detection is delayed by the gap (50 ms at 60 fps with gap 3). A disc that moves slowly, or hovers, shows little or no change. Twice as many image comparisons per frame. |
+| **Pros** | Sees the whole disc at any speed, even slow or approaching. No delay. One setting (update speed, in seconds, the same at any frame rate). Higher recall at 480p with the margin used. Slightly better ellipse shape. Faster: 6.7 ms per frame at 480p, 16.4 ms at 720p (one processor core). | No picture of the empty scene needed, so people or objects may be in view at the start. Shadows and light changes that do not move are ignored at once. No false alarms at any margin tested, and higher precision at 480p (fewer wrong detections on the pillar-shadow and edge-clutter clips). |
+| **Cons** | Needs the first second to be empty to learn the scene. Slow changes take about 0.25 s to be absorbed. A frisbee that hovers in place slowly fades into the background. Sudden changes (lights switched, camera knocked) create false detections until absorbed. | The gap must suit the speed (above): gap 1 fails at 60 fps. As written, every detection waits for a later frame: 50 ms at 60 fps with gap 3, 5–13% of the frisbee's visible flight. A past-frames-only version (frames t, t-gap, t-2·gap) has no wait and scored 83.8% recall at 480p and 100% at 720p in the DA review, a difference from 86.8% that is not significant; it is not in `three_frame.py` yet. A disc that moves slowly, or hovers, shows little or no change. Slower: 12.5 ms per frame at 480p, 29.7 ms at 720p. |
 | **Both** | Keep only the biggest blob, so a bigger moving shadow (such as the frisbee's own) can still win. Need the frisbee's colour to differ from what is behind it. | |
 
 ### Why we first expected frame differencing to fail
@@ -114,7 +132,7 @@ Before testing it, we expected it to fail, for these reasons:
 
 What the comparison on real clips showed:
 
-- (1) is real, but only when the disc moves much less than its width between the compared frames (gap 1 at 60 fps), and a larger gap fixes it.
+- (1) is real, but only when the disc moves less than about half its length between the compared frames (gap 1 at 60 fps), and a larger gap fixes it.
 - (2) applies to two-frame differencing, not to the three-frame version: B's median centre error is as small as A's.
 - (3) did not happen on our approach throws (93% recall at 480p with gap 3).
 - (4) holds for consecutive frames at 60 fps, but not for consecutive frames at 30 fps, or for a larger gap.
@@ -324,7 +342,7 @@ Red ellipse = detector (yellow = partial, near the image edge), green box = hand
 - One camera.
 - No tracking: each frame is handled on its own.
 - No disc orientation: the ellipse's angle has not been checked against reality.
-- Not real-time yet: it runs on saved images. Method A takes 16 ms per frame at 720p and 7 ms at 480p (one processor core), so it can keep up with the camera; method B has not been timed.
+- Not real-time yet: it runs on saved images. Per frame, on one processor core, method A takes 16 ms at 720p and 7 ms at 480p, and method B 30 ms and 12.5 ms, so both can keep up with the camera.
 
 ## MOG2: a candidate for the shadow problem
 
@@ -383,6 +401,6 @@ Before unplugging it: `sudo umount /mnt/usb`.
 ## Next steps
 
 1. **Shadow test:** stop shadows from being picked instead of the frisbee. One option to try is OpenCV's MOG2 with its shadow marking switched on (see the MOG2 section above).
-2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes. Compare methods A and B again on these new clips, which neither was tuned on.
+2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes. Compare methods A and B again on these new clips, which neither was tuned on, with all settings fixed beforehand and each method's threshold margin chosen fairly. The DA review suggests throws at three speeds (about 2, 5 and 8 m/s), with an empty and a busy first second, plus throws straight at the camera. A combination of the two methods, as in Collins et al. (2000), is a further option.
 3. **Tracking:** link detections across frames into a flight path.
 4. **Later stages:** disc orientation from the ellipse, depth, multiple cameras, real time.
