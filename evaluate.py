@@ -30,8 +30,11 @@ def read_labels(name):
     return labels
 
 
-def evaluate(name):
+def evaluate(name, detector=detect_clip):
     """Run the detector on one clip and compare every frame with the hand marks.
+
+    detector: the function that finds the frisbee in a whole clip (normally
+    detect_clip from detect.py; another detector can be passed in to compare).
 
     Counts, following the success definition:
       correct      frisbee visible, detected centre within 0.25 x D of the mark
@@ -47,7 +50,7 @@ def evaluate(name):
     folder = os.path.join("/mnt/usb/frisbee_frames", name)
     image_height, image_width = load_frame(folder, 0).shape[:2]
     fps = frames_per_second(folder)
-    found = detect_clip(name)
+    found = detector(name)
     labels = read_labels(name) if os.path.exists(os.path.join("labels", f"{name}.csv")) else {}
     first, last = (min(labels), max(labels)) if labels else (-10, -10)   # no labels: no flight
 
