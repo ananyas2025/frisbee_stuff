@@ -1,21 +1,43 @@
 # frisbee_vision
 
-Classical computer vision for detecting and tracking a flying frisbee with one
-Intel RealSense D455 camera. This is the first part of a larger project in which
-a robot arm catches the frisbee.
+Classical computer vision (no deep learning) for detecting and tracking a flying
+frisbee with one Intel RealSense D455 camera. This is the first part of a larger
+project in which a robot arm catches the frisbee.
 
-Current scope: **one camera, RGB images only, 2D detection.** Depth is recorded
+Current scope: **one camera, colour images only, 2D detection.** Depth is recorded
 but not used yet.
+
+## How it works
+
+1. **Record** throws with the camera as ROS bags.
+2. **Turn each clip into images**, and check them for lost frames.
+3. **Mark the frisbee by hand** in the frames where it is visible: these are the "right answers".
+4. **Detect the frisbee** in every frame:
+   - learn what the empty scene looks like;
+   - find the biggest blob whose colour differs from it;
+   - fit an ellipse to that blob.
+
+   The method doesn't assume the frisbee's colour.
+5. **Score the detector** against the hand marks ([docs/success_definition.md](docs/success_definition.md)).
 
 ## Folders
 
 ```text
 frisbee_vision/
-├── record.sh      # one command: starts the camera and records all the clips
-├── view.sh        # one command: watch a recorded clip in slow motion
-├── recordings/    # one folder per clip (not in git: too large)
-└── docs/          # project brief, recording plan, experiment log, review
+├── record.sh          # step 1: starts the camera and records all the clips
+├── view.sh            # watch a recorded clip
+├── bag_to_frames.py   # step 2: clip -> numbered PNG images + timestamps, check lost frames
+├── label_frames.py    # step 3: mark the frisbee by hand, saved in labels/
+├── detect.py          # step 4: the detector
+├── evaluate.py        # step 5: score the detector against labels/
+├── labels/            # hand-marked frisbee boxes, one CSV per clip
+├── docs/              # brief, recording plan, success definition, reviews
+├── recordings/        # clips waiting to be copied to the USB stick (not in git)
+└── frames/, results/  # local images and outputs (not in git)
 ```
+
+Recordings and images are large, so they are kept on a USB stick (see below):
+clips in `/mnt/usb/frisbee_recordings/`, images in `/mnt/usb/frisbee_frames/`.
 
 ## Requirements
 
@@ -23,17 +45,23 @@ frisbee_vision/
 - RealSense ROS driver: `sudo apt install ros-jazzy-realsense2-camera`
 - OpenCV and NumPy for Python: `sudo apt install python3-opencv python3-numpy`
 
-## Record
+In every new terminal, for the Python scripts:
+
+```bash
+cd ~/frisbee_vision
+source /opt/ros/jazzy/setup.bash
+```
+
+## 1. Record
 
 Plug in the camera, then:
 
 ```bash
-cd ~/frisbee_vision
 ./record.sh
 ```
 
-That is all. The script starts the camera and goes through 12 clips: the 6
-below at 30 fps (`720p30`), then the same 6 at 60 fps (`480p60`). For each clip:
+The script starts the camera and goes through 12 clips: the 6 below at 30 fps
+(`720p30`, 1280×720), then the same 6 at 60 fps (`480p60`, 848×480). For each clip:
 
 1. It shows the clip name. Get ready, then press **Enter**.
 2. It counts **2... 1... THROW NOW**. Throw on "THROW NOW".
@@ -43,34 +71,89 @@ below at 30 fps (`720p30`), then the same 6 at 60 fps (`480p60`). For each clip:
 | # | Clip | What to do |
 |---|---|---|
 | 1 | `empty_01` | Nothing: keep everyone out of view |
-| 2 | `side_01` | Throw across the view, left to right, 1.5–2 m from the camera, flat |
+| 2 | `side_01` | Throw across the view, 1.5–2 m from the camera, flat |
 | 3 | `side_02` | Same again |
 | 4 | `side_03` | Same again |
 | 5 | `tilt_01` | Across the view, but with the disc clearly tilted |
 | 6 | `approach_01` | Thrown 30–45° towards the camera side; catch it well before the camera |
 
-The thrower stands just outside the view. Do not move the camera or change the
-lights during a set.
+- **The scene:** the thrower stands just outside the view. Don't move the camera or change the lights during a set.
+- **Learning the background:** everyone should stay still for the first 2 seconds of each clip, because the detector learns the empty scene from them.
+- **Stopping:** stop at any time with **q** (at the prompt) or **Ctrl+C**. Run `./record.sh` again later and it carries on with the missing clips.
+- **One set only:** `./record.sh 720p30` or `./record.sh 480p60`.
+- **Settings:** exposure, gain and the clip list are at the top of `record.sh`.
 
-- Stop at any time with **q** (at the prompt) or **Ctrl+C**. Run `./record.sh`
-  again later and it carries on with the clips that are missing.
-- Record only one set: `./record.sh 720p30` or `./record.sh 480p60`.
-- Settings (exposure, gain, clip list) are at the top of `record.sh`.
-- Close any other camera viewer first: the script starts the camera itself.
+Each clip is a ROS bag folder (MCAP format) with colour images, depth images aligned
+to them, camera details and per-frame metadata (frame number, exposure, gain).
+That's about 0.6 GB per clip.
 
-Each clip is a folder like `recordings/720p30_side_01/` holding a ROS bag
-(MCAP format): colour images, depth images aligned to them, camera details and
-per-frame metadata (frame number, exposure, gain). About 0.6 GB per clip.
+**Watch a clip:** `./view.sh 720p30_side_01` plays it at quarter speed, on repeat. Add `1` for
+normal speed (`./view.sh 720p30_side_01 1`). Run `./view.sh` alone to list the clips.
+The camera must be off.
 
-## Watch a clip
+## 2. Turn a clip into images
 
 ```bash
-./view.sh 720p30_side_01
+python3 bag_to_frames.py 720p30_side_01
 ```
 
-Plays the clip at quarter speed, on repeat. For normal speed add `1`
-(`./view.sh 720p30_side_01 1`); any number works, e.g. `0.5` for half speed. Close the window to stop. Run
-`./view.sh` with no name to list the clips. (The camera must be off.)
+Prints the frame count and frame rate, the number of frames lost during recording, and
+the exposure and gain the camera really used. It then saves `0000.png`, `0001.png`, …
+and `timestamps.csv` in `/mnt/usb/frisbee_frames/720p30_side_01/` (about 250 MB per
+clip). Always use the timestamps, not the frame numbers, for anything involving time:
+lost frames make the gaps uneven.
+
+## 3. Mark the frisbee by hand
+
+```bash
+python3 label_frames.py 720p30_side_01 91 120     # first and last frame with the frisbee
+```
+
+1. **Your boxes:** in every 5th frame, drag a box around the frisbee and press **Enter**. Press **c** if there's no frisbee.
+2. **The tool's guesses:** it fills in the frames between. For each guess, press **Enter** if the green box fits, **d** to draw it again, or **c** for no frisbee.
+3. **Saving:** the boxes go to `labels/720p30_side_01.csv`, one line per frame: `frame,x,y,width,height`, with an empty box meaning no frisbee.
+
+It refuses to overwrite an existing file, so delete it first to redo a clip.
+
+## 4. Detect the frisbee
+
+```bash
+python3 detect.py 720p30_side_01
+```
+
+Prints one line per detection: frame, centre, ellipse axes and angle. The steps,
+one function each in `detect.py`:
+
+| Function | What it does |
+|---|---|
+| `make_background` | Empty-scene image: the median of the smoothed frames of the first second |
+| `measure_threshold` | Threshold = 1.25 × the noise level of those frames. It adjusts itself to the room and camera settings |
+| `colour_difference` | How different each pixel's colour is from the empty scene |
+| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse |
+| `update_background` | Blends each frame into the empty scene, so slow changes like shadows and daylight are absorbed (time constant 0.25 s) |
+
+## 5. Score the detector
+
+```bash
+python3 evaluate.py                  # all labelled clips, about 1 minute
+python3 evaluate.py 720p30_side_01   # one clip
+```
+
+Compares every frame with the hand marks, using the targets in
+[docs/success_definition.md](docs/success_definition.md). A detection is correct
+if its centre is within a quarter of the frisbee's width of the hand-marked centre.
+
+**Current results (pilot clips, 17 Dec 2026):**
+
+| | Recall (≥ 90%) | Precision (≥ 95%) | False alarms (≤ 1/100) | Centre error (≤ 10% of width) | |
+|---|---|---|---|---|---|
+| 720p30, 5 clips | 100% | 100% | 0 | 5.1% | PASS |
+| 480p60, 5 clips | 90.4% | 94.5% | 0.2 | 3.6% | not yet |
+
+The remaining 480p misses are the frisbee's shadow on a white pillar and a disc
+that is nearly invisible on a dark wall. The difference between the two modes
+comes from the throws, not from resolution or frame rate
+([review](docs/da_review_2026-12-17_e5_results.md)).
 
 ## USB stick
 
@@ -78,7 +161,7 @@ The laptop has little free disk space, and the stick is too slow to record
 onto directly. So `record.sh` records to `recordings/` and, at the end of each
 set, copies the clips to `/mnt/usb/frisbee_recordings/` if the stick is open
 there. It deletes a laptop copy only after checking that the USB copy is
-identical. `view.sh` finds clips in either place.
+identical.
 
 Open the stick (once after each restart or replug):
 
@@ -90,9 +173,19 @@ sudo mount -o uid=1000,gid=1000 /dev/sda1 /mnt/usb
 
 Before unplugging it: `sudo umount /mnt/usb`.
 
-## Next steps — *planned*
+## Documents
 
-1. Turn a clip into images.
-2. Detect the frisbee.
+| Document | Contents |
+|---|---|
+| [project_brief.md](docs/project_brief.md) | The project and its goals |
+| [recording_plan.md](docs/recording_plan.md) | Camera setup, lighting, which clips to record |
+| [success_definition.md](docs/success_definition.md) | What counts as a correct detection, and why |
+| [experiment_log.md](docs/experiment_log.md) | Setup notes per recording session |
+| `da_review_*.md` | Independent reviews of the plan, the data and the results |
 
-See [docs/recording_plan.md](docs/recording_plan.md) for the full recording plan.
+## Next steps
+
+1. **Shadow test:** stop the frisbee's shadow from being picked instead of the frisbee.
+2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes.
+3. **Tracking:** link detections across frames into a flight path.
+4. **Later stages:** disc orientation from the ellipse, depth, multiple cameras, real time.
