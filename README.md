@@ -30,6 +30,7 @@ frisbee_vision/
 ├── label_frames.py    # step 3: mark the frisbee by hand, saved in labels/
 ├── detect.py          # step 4: the detector
 ├── evaluate.py        # step 5: score the detector against labels/
+├── show_detections.py # play a clip with the detected frisbee drawn on it
 ├── labels/            # hand-marked frisbee boxes, one CSV per clip
 ├── docs/              # brief, recording plan, success definition, reviews
 ├── recordings/        # clips waiting to be copied to the USB stick (not in git)
@@ -155,6 +156,15 @@ that is nearly invisible on a dark wall. The difference between the two modes
 comes from the throws, not from resolution or frame rate
 ([review](docs/da_review_2026-12-17_e5_results.md)).
 
+**See the detections:**
+
+```bash
+python3 show_detections.py 720p30_side_01        # plays in a window at quarter speed
+python3 show_detections.py 720p30_side_01 save   # saves /mnt/usb/frisbee_demo/720p30_side_01.mp4
+```
+
+Red ellipse = detector, green box = hand mark. In the window: space = pause, q = quit.
+
 ## USB stick
 
 The laptop has little free disk space, and the stick is too slow to record
@@ -177,6 +187,7 @@ Before unplugging it: `sudo umount /mnt/usb`.
 
 | Document | Contents |
 |---|---|
+| [summary_v1.md](docs/summary_v1.md) | **One-page summary of detector version 1** |
 | [project_brief.md](docs/project_brief.md) | The project and its goals |
 | [recording_plan.md](docs/recording_plan.md) | Camera setup, lighting, which clips to record |
 | [success_definition.md](docs/success_definition.md) | What counts as a correct detection, and why |
