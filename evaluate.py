@@ -5,29 +5,28 @@ Usage:
     python3 evaluate.py 720p30_side_01   # one clip
 """
 import csv
+import math
 import os
 import sys
 
 import numpy as np
 
-from detect import detect_clip
+from detect import detect_clip, frames_per_second, load_frame
 
 
 def read_labels(name):
     """Read labels/<name>.csv.
 
-    Returns a dictionary: frame number -> (centre_x, centre_y, D), where D is the
-    frisbee's width in the image (longer side of the box), or None for "no frisbee".
+    Returns a dictionary: frame number -> box (x, y, width, height), or None for
+    "no frisbee".
     """
     labels = {}
     with open(os.path.join("labels", f"{name}.csv")) as csv_file:
         for row in csv.DictReader(csv_file):
-            number = int(row["frame"])
             if row["width"] == "":
-                labels[number] = None
+                labels[int(row["frame"])] = None
             else:
-                x, y, width, height = (int(row[key]) for key in ("x", "y", "width", "height"))
-                labels[number] = (x + width / 2, y + height / 2, max(width, height))
+                labels[int(row["frame"])] = tuple(int(row[key]) for key in ("x", "y", "width", "height"))
     return labels
 
 
@@ -39,50 +38,89 @@ def evaluate(name):
       missed       frisbee visible, but nothing detected (or too far off)
       wrong        detected too far off (counts as missed AND as a false detection)
       false_alarm  a detection in a frame without a frisbee
-    Frames within 3 of the marked range, and frames marked "no frisbee" inside it,
-    are not judged (part of the frisbee may be in view there).
-    Returns the counts, the number of empty frames, and the centre errors (as fractions of D).
+    Not judged: frames marked "no frisbee" inside the flight, frames whose box
+    touches the image edge (frisbee partly out of view), and frames within 3 of
+    the marked range (part of the frisbee may be in view there).
+    Returns a dictionary with the counts, the errors and the longest gap.
     """
+    folder = os.path.join("/mnt/usb/frisbee_frames", name)
+    image_height, image_width = load_frame(folder, 0).shape[:2]
+    fps = frames_per_second(folder)
     found = detect_clip(name)
     labels = read_labels(name)
     first, last = min(labels), max(labels)
 
-    correct = missed = wrong = false_alarm = empty = 0
-    errors = []
+    result = {"correct": 0, "missed": 0, "wrong": 0, "false_alarm": 0, "empty": 0,
+              "errors": [], "gap": 0}
+    run = 0                                            # frisbee frames missed in a row
     for number, ellipse in found.items():
         if first - 3 <= number <= last + 3:            # during the flight
-            label = labels.get(number)
-            if label is None:
+            box = labels.get(number)
+            if box is None:
                 continue                               # not judged
-            if ellipse is None:
-                missed += 1
-                continue
-            (x, y), axes, angle = ellipse
-            centre_x, centre_y, D = label
-            error = np.hypot(x - centre_x, y - centre_y) / D   # distance, as a fraction of D
-            if error <= 0.25:
-                correct += 1
-                errors.append(error)
-            else:
-                missed += 1
-                wrong += 1
-        else:                                          # frisbee-free frame
-            empty += 1
+            x, y, width, height = box
+            if x <= 1 or y <= 1 or x + width >= image_width - 1 or y + height >= image_height - 1:
+                continue                               # cut off by the image edge: not judged
+            D = max(width, height)                     # frisbee width in the image
+            error = None
             if ellipse is not None:
-                false_alarm += 1
-    return correct, missed, wrong, false_alarm, empty, errors
+                (centre_x, centre_y), axes, angle = ellipse
+                error_x = (centre_x - (x + width / 2)) / D   # as fractions of D
+                error_y = (centre_y - (y + height / 2)) / D
+                error = math.hypot(error_x, error_y)
+            if error is not None and error <= 0.25:
+                result["correct"] += 1
+                result["errors"].append((error_x, error_y))
+                run = 0
+            else:
+                result["missed"] += 1
+                if error is not None:
+                    result["wrong"] += 1
+                run += 1
+                result["gap"] = max(result["gap"], run / fps)      # in seconds
+        else:                                          # frisbee-free frame
+            result["empty"] += 1
+            if ellipse is not None:
+                result["false_alarm"] += 1
+    return result
 
 
-def report(title, correct, missed, wrong, false_alarm, empty, errors):
-    """Print one line of scores, with the targets from the success definition."""
-    recall = 100 * correct / (correct + missed)
-    precision = 100 * correct / max(1, correct + wrong + false_alarm)
-    alarms = 100 * false_alarm / max(1, empty)
-    error = 100 * np.median(errors) if errors else float("nan")
-    passed = recall >= 90 and precision >= 95 and alarms <= 1 and error <= 10
-    print(f"{title:20s} recall {recall:5.1f}%  precision {precision:5.1f}%  "
-          f"false alarms {alarms:4.1f}/100  centre error {error:4.1f}% of D  "
-          f"{'PASS' if passed else 'fail'}")
+def likely_range(successes, total):
+    """The range a percentage probably lies in (95% confidence), given how few
+    frames it was measured on: the standard Wilson interval.
+    """
+    z = 1.96
+    p = successes / total
+    centre = (p + z * z / (2 * total)) / (1 + z * z / total)
+    half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / (1 + z * z / total)
+    return 100 * (centre - half), 100 * (centre + half)
+
+
+def report(title, result, show_range=False):
+    """Print the scores, with the targets from the success definition."""
+    correct = result["correct"]
+    judged = correct + result["missed"]
+    detections = correct + result["wrong"] + result["false_alarm"]
+    recall = 100 * correct / judged
+    precision = 100 * correct / max(1, detections)
+    alarms = 100 * result["false_alarm"] / max(1, result["empty"])
+    errors = np.array(result["errors"]).reshape(-1, 2)
+    distance = 100 * np.hypot(errors[:, 0], errors[:, 1])
+    passed = (recall >= 90 and precision >= 95 and alarms <= 1
+              and np.median(distance) <= 10 and result["gap"] <= 0.1)
+
+    print(f"{title}  {'PASS' if passed else 'fail'}")
+    print(f"   recall {recall:.1f}%   precision {precision:.1f}%   "
+          f"false alarms {alarms:.1f} per 100 empty frames   "
+          f"longest gap {1000 * result['gap']:.0f} ms")
+    print(f"   centre error: median {np.median(distance):.1f}% of D, 90% within "
+          f"{np.percentile(distance, 90):.1f}%, average offset "
+          f"x {100 * errors[:, 0].mean():+.1f}%, y {100 * errors[:, 1].mean():+.1f}%")
+    if show_range:
+        low, high = likely_range(correct, judged)
+        print(f"   recall probably between {low:.1f}% and {high:.1f}%", end="")
+        low, high = likely_range(correct, max(1, detections))
+        print(f", precision between {low:.1f}% and {high:.1f}%")
 
 
 if __name__ == "__main__":
@@ -91,14 +129,21 @@ if __name__ == "__main__":
     else:
         names = sorted(f[:-4] for f in os.listdir("labels"))
 
-    print("Targets: recall >= 90%, precision >= 95%, false alarms <= 1/100, centre error <= 10% of D")
-    totals = {}                                         # added up per resolution
+    totals = {}                                        # added up per resolution
+    results = []
     for name in names:
         result = evaluate(name)
-        report(name, *result)
-        total = totals.setdefault(name[:6], [0, 0, 0, 0, 0, []])
-        for i in range(5):
-            total[i] += result[i]
-        total[5] += result[5]
+        results.append((name, result))
+        total = totals.setdefault(name[:6], {key: 0 for key in result} | {"errors": []})
+        for key in ("correct", "missed", "wrong", "false_alarm", "empty"):
+            total[key] += result[key]
+        total["errors"] += result["errors"]
+        total["gap"] = max(total["gap"], result["gap"])
+
+    print()
+    print("Targets: recall >= 90%, precision >= 95%, false alarms <= 1 per 100, "
+          "median centre error <= 10% of D, longest gap <= 100 ms")
+    for name, result in results:
+        report(name, result)
     for resolution, total in totals.items():
-        report(f"ALL {resolution}", *total)
+        report(f"ALL {resolution}", total, show_range=True)

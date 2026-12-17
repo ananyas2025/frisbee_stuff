@@ -13,6 +13,7 @@ import sys
 import cv2
 import numpy as np
 
+LEARN_SECONDS = 1.0     # the empty scene is learned from the first second of each clip
 UPDATE_SECONDS = 0.25   # how fast the background follows slow changes (see update_background)
 MIN_AREA = 0.0001       # smallest blob that can be the frisbee, as a fraction of the image
 
@@ -95,21 +96,25 @@ def frames_per_second(folder):
 def detect_clip(name):
     """Run the detector on a whole clip.
 
-    The first 60 frames are used to learn the empty scene and the noise level.
-    Returns a dictionary: frame number -> ellipse (or None) for every later frame.
+    The frames of the first LEARN_SECONDS are used to learn the empty scene and
+    the noise level. Returns a dictionary: frame number -> ellipse (or None) for
+    every later frame.
     """
     folder = os.path.join("/mnt/usb/frisbee_frames", name)
     count = len([f for f in os.listdir(folder) if f.endswith(".png")])
+    fps = frames_per_second(folder)
+    learn = round(LEARN_SECONDS * fps)                  # 30 frames at 30 fps, 60 at 60 fps
 
-    first_images = [load_frame(folder, number) for number in range(60)]
+    first_images = [load_frame(folder, number) for number in range(learn)]
     background = make_background(first_images)
     threshold = measure_threshold(first_images, background)
-    rate = 1 / (UPDATE_SECONDS * frames_per_second(folder))
+    rate = 1 / (UPDATE_SECONDS * fps)
     height, width = background.shape[:2]
     min_area = MIN_AREA * width * height
+    print(f"{name}: learned the empty scene from {learn} frames, threshold {threshold:.1f}")
 
     found = {}
-    for number in range(60, count):
+    for number in range(learn, count):
         image = load_frame(folder, number)
         found[number] = find_frisbee(colour_difference(image, background), threshold, min_area)
         update_background(background, image, rate)
