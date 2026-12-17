@@ -37,7 +37,7 @@ different from what's behind it.
 | | Recall | Precision | False alarms | Median centre error | Longest gap | |
 |---|---|---|---|---|---|---|
 | **720p30** | **100%** (95.7–100) | **100%** (95.7–100) | 0 / 100 | 5.1% of width | 0 ms | **PASS** |
-| **480p60** | 90.4% (85.7–93.7) | 94.5% (90.4–96.9) | 0.2 / 100 | 3.6% of width | 101 ms | borderline |
+| **480p60** | 90.7% (85.9–94.0) | 94.9% (90.8–97.2) | 0.2 / 100 | 3.5% of width | 101 ms | borderline |
 
 Brackets: 95% confidence ranges.
 

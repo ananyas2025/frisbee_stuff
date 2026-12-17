@@ -130,7 +130,7 @@ one function each in `detect.py`:
 | `make_background` | Empty-scene image: the median of the smoothed frames of the first second |
 | `measure_threshold` | Threshold = 1.25 × the noise level of those frames. It adjusts itself to the room and camera settings |
 | `colour_difference` | How different each pixel's colour is from the empty scene |
-| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse. Flags it as *partial* if it reaches the image edge (shape unreliable) |
+| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse. Flags it as *partial* if it comes within 1.5% of the image width of the edge: its shape is then wrong and its centre lies inward. The 1.5% was chosen on only 6 examples and caught 75% of cut-off discs on clips it was not tuned on (see the edge-flag DA review) |
 | `update_background` | Blends each frame into the empty scene, so slow changes like shadows and daylight are absorbed (time constant 0.25 s) |
 
 ## 5. Score the detector
@@ -149,7 +149,7 @@ if its centre is within a quarter of the frisbee's width of the hand-marked cent
 | | Recall (≥ 90%) | Precision (≥ 95%) | False alarms (≤ 1/100) | Centre error (≤ 10% of width) | |
 |---|---|---|---|---|---|
 | 720p30, 5 clips | 100% | 100% | 0 | 5.1% | PASS |
-| 480p60, 5 clips | 90.4% | 94.5% | 0.2 | 3.6% | not yet |
+| 480p60, 5 clips | 90.7% | 94.9% | 0.2 | 3.5% | not yet |
 
 The remaining 480p misses are the frisbee's shadow on a white pillar and a disc
 that is nearly invisible on a dark wall. The difference between the two modes
@@ -163,7 +163,7 @@ python3 show_detections.py 720p30_side_01        # plays in a window at quarter 
 python3 show_detections.py 720p30_side_01 save   # saves /mnt/usb/frisbee_demo/720p30_side_01.mp4
 ```
 
-Red ellipse = detector, green box = hand mark. In the window: space = pause, q = quit.
+Red ellipse = detector (yellow = partial, near the image edge), green box = hand mark. In the window: space = pause, q = quit.
 
 ## USB stick
 
@@ -176,7 +176,7 @@ identical.
 Open the stick (once after each restart or replug):
 
 ```bash
-lsblk                                                 # find the stick, e.g. sda1
+lsblk                                                 # find the stick: sda1 or sdb1 (use that name below)
 sudo mkdir -p /mnt/usb
 sudo mount -o uid=1000,gid=1000 /dev/sda1 /mnt/usb
 ```

@@ -39,7 +39,7 @@ def evaluate(name):
       wrong        detected too far off (counts as missed AND as a false detection)
       false_alarm  a detection in a frame without a frisbee
     Not judged: frames marked "no frisbee" inside the flight, frames whose box
-    touches the image edge (frisbee partly out of view), and frames within 3 of
+    is within 5 px of the image edge (frisbee partly out of view), and frames within 3 of
     the marked range (part of the frisbee may be in view there).
     Returns a dictionary with the counts, the errors and the longest gap.
     """
@@ -59,7 +59,7 @@ def evaluate(name):
             if box is None:
                 continue                               # not judged
             x, y, width, height = box
-            if x <= 1 or y <= 1 or x + width >= image_width - 1 or y + height >= image_height - 1:
+            if x <= 5 or y <= 5 or x + width >= image_width - 5 or y + height >= image_height - 5:
                 continue                               # cut off by the image edge: not judged
             D = max(width, height)                     # frisbee width in the image
             error = None

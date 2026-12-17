@@ -16,7 +16,8 @@ import numpy as np
 LEARN_SECONDS = 1.0     # the empty scene is learned from the first second of each clip
 UPDATE_SECONDS = 0.25   # how fast the background follows slow changes (see update_background)
 MIN_AREA = 0.0001       # smallest blob that can be the frisbee, as a fraction of the image
-EDGE_MARGIN = 0.015     # a blob this close to the image edge (fraction of the width) is "partial"
+EDGE_MARGIN = 0.015     # a blob this close to the image edge (fraction of the width) is "partial";
+                        # chosen by eye on 6 examples (see docs/da_review_2026-12-17_edge_flag.md)
 
 
 def smooth(image):
@@ -76,7 +77,8 @@ def find_frisbee(difference, threshold, min_area):
     Returns (ellipse, partial), or None if there is no blob of at least min_area pixels.
       ellipse: ((centre_x, centre_y), (width, height), angle), as fitted by OpenCV
       partial: True if the blob reaches (or nearly reaches) the image edge. The frisbee
-               is then partly out of view: its centre is roughly right, its shape is not.
+               may then be partly out of view: its shape is wrong, and its centre is the
+               centre of the visible part only, so it lies inward of the true centre.
     """
     mask = (difference > threshold).astype(np.uint8)       # 1 = different, 0 = same
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))   # remove specks
