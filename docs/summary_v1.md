@@ -95,4 +95,3 @@ Repository: `frisbee_vision`. See the [README](../README.md) for every command.
 | `evaluate.py` | The scores above |
 | `show_detections.py` | Plays a clip with the detections drawn on it |
 
-Independent reviews of every major decision are in `docs/da_review_*.md`.

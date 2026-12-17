@@ -267,7 +267,7 @@ the classic version and the project's original plan.
 |---|---|
 | **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall would also be found. |
 | **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by motion and grainy in dim light. It searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. We fit an ellipse to the blob's outline with `cv2.fitEllipse` instead, which is fast and tolerates a blurry outline. |
-| **Ready-made background subtractors** (OpenCV's MOG2) | Same idea, more settings, harder to explain step by step. With default settings it did clearly worse on our clips: 73% recall / 32% precision at 480p, against 93% / 93% for ours ([review](da_review_2026-12-17_background_update.md)). Its shadow marking may still help (section 9). |
+| **Ready-made background subtractors** (OpenCV's MOG2) | Same idea, more settings, harder to explain step by step. With default settings it did clearly worse on our clips: 73% recall / 32% precision at 480p, against 93% / 93% for ours. Its shadow marking may still help (section 9). |
 | **Deep learning** | Outside the project's scope (classical computer vision), and would need thousands of labelled images. |
 
 ### How the two compare
@@ -305,7 +305,7 @@ detection by one frame, because the method must wait for frame t+gap.
 3. approaching throws vanishing, because they hardly move in the image;
 4. and an early simulation with consecutive frames gave poor results.
 
-The first DA review called that simulation unfair (consecutive frames only). On real
+A later check found that simulation unfair (consecutive frames only). On real
 clips:
 
 - (1) is real for gap 1 at 60 fps, and a larger gap fixes it;
@@ -322,13 +322,13 @@ At 480p, B made fewer wrong detections (the pillar shadow and edge-clutter clips
 but missed more frames (the dark wall). A paired test gives p = 0.057, so neither is
 clearly better on these clips, and B's result improves with a lower threshold margin
 (the shared rule was designed for A). Details in the
-[DA review of the two methods](da_review_2026-12-17_two_methods.md).
+[README](../README.md#two-detection-methods-compared).
 
 ### Why colour and not grey
 
 The red frisbee and the red brick have almost the same *brightness*. In a grey
 image the frisbee nearly vanishes. Their *colours* differ, so the detector uses
-all three colour channels ([review](da_review_2026-12-16_data.md)).
+all three colour channels.
 
 ---
 
@@ -426,7 +426,7 @@ rate = 1 / (0.25 s × frames per second)
 ```
 
 A time behaves the same at both frame rates; a per-frame percentage does not.
-DA review 4 measured the scores for several speeds (recall / precision, %):
+We measured the scores for several speeds (recall / precision, %):
 
 | Update speed | 720p | 480p | What happens |
 |---|---|---|---|
@@ -454,7 +454,7 @@ door. The 0.25 s itself was measured on the pilot clips only.
    inward of the true centre. A margin is needed because the faint edge of a cut-off
    disc often fails the threshold, so the blob stops short of the border. The 1.5%
    was chosen by eye on 6 examples. It catches about 75% of cut-off discs on clips it was not tuned on,
-   and no simpler rule did better ([review](da_review_2026-12-17_edge_flag.md)).
+   and no simpler rule did better.
 
 It returns `(ellipse, partial)`, or `None` if nothing was found. The ellipse is
 what `cv2.fitEllipse` returns:
@@ -552,7 +552,7 @@ The remaining 480p failures:
 
 The difference between the modes comes from the throws, not from resolution or
 frame rate: three of the 480p throws were faster, further away, and passed the
-dark wall and the pillar ([review](da_review_2026-12-17_e5_results.md)).
+dark wall and the pillar.
 
 **Speed** (measured on one core of the laptop's AMD Ryzen 7, not including reading
 the image files):

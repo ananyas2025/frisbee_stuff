@@ -26,7 +26,7 @@ The camera does not move, so the frisbee can be found by looking for pixels that
 change. We built and scored two ways of doing that. Everything after that first
 step is shared: the same threshold rule, speck removal, biggest-blob choice,
 ellipse fit and scoring. **No method has been chosen yet**: the comparison will be
-repeated on new recordings ([DA review of the two methods](docs/da_review_2026-12-17_two_methods.md)).
+repeated on new recordings.
 
 **A. Background subtraction** (`detect.py`). Learn a picture of the empty scene
 from the first second of the clip, then compare every frame with it. The empty
@@ -70,8 +70,7 @@ At 480p the two methods fail on different clips (A vs B with gap 3):
 | tilt_01 | 87.8 / 87.8 | 91.8 / 91.8 | Frisbee's shadow on a white pillar |
 | approach_01 | 96.6 / 90.3 | 93.1 / 100 | Small blobs at the image edge |
 
-**Neither method is clearly better on these clips**
-([DA review](docs/da_review_2026-12-17_two_methods.md)):
+**Neither method is clearly better on these clips:**
 
 - **720p cannot separate them.** Both found the frisbee in all 85 scored frames.
 - **480p, A vs B with gap 3:** A was right and B wrong in 11 frames; B was right and A wrong in 3. A paired test gives p = 0.057, just short of the usual 0.05 for a real difference. B with gap 1 is clearly worse (p < 10⁻²⁶).
@@ -117,7 +116,7 @@ because the method has to wait for frame t+gap.
 | | A. Background subtraction | B. Three-frame differencing |
 |---|---|---|
 | **Pros** | Sees the whole disc at any speed, even slow or approaching. No delay. One setting (update speed, in seconds, the same at any frame rate). Higher recall at 480p with the margin used. Slightly better ellipse shape. Faster: 6.7 ms per frame at 480p, 16.4 ms at 720p (one processor core). | No picture of the empty scene needed, so people or objects may be in view at the start. Shadows and light changes that do not move are ignored at once. No false alarms at any margin tested, and higher precision at 480p (fewer wrong detections on the pillar-shadow and edge-clutter clips). |
-| **Cons** | Needs the first second to be empty to learn the scene. Slow changes take about 0.25 s to be absorbed. A frisbee that hovers in place slowly fades into the background. Sudden changes (lights switched, camera knocked) create false detections until absorbed. | The gap must suit the speed (above): gap 1 fails at 60 fps. As written, every detection waits for a later frame: 50 ms at 60 fps with gap 3, 5–13% of the frisbee's visible flight. A past-frames-only version (frames t, t-gap, t-2·gap) has no wait and scored 83.8% recall at 480p and 100% at 720p in the DA review, a difference from 86.8% that is not significant; it is not in `three_frame.py` yet. A disc that moves slowly, or hovers, shows little or no change. Slower: 12.5 ms per frame at 480p, 29.7 ms at 720p. |
+| **Cons** | Needs the first second to be empty to learn the scene. Slow changes take about 0.25 s to be absorbed. A frisbee that hovers in place slowly fades into the background. Sudden changes (lights switched, camera knocked) create false detections until absorbed. | The gap must suit the speed (above): gap 1 fails at 60 fps. As written, every detection waits for a later frame: 50 ms at 60 fps with gap 3, 5–13% of the frisbee's visible flight. A past-frames-only version (frames t, t-gap, t-2·gap) has no wait and scored 83.8% recall at 480p and 100% at 720p in a separate test, a difference from 86.8% that is not significant; it is not in `three_frame.py` yet. A disc that moves slowly, or hovers, shows little or no change. Slower: 12.5 ms per frame at 480p, 29.7 ms at 720p. |
 | **Both** | Keep only the biggest blob, so a bigger moving shadow (such as the frisbee's own) can still win. Need the frisbee's colour to differ from what is behind it. | |
 
 ### Why we first expected frame differencing to fail
@@ -128,7 +127,7 @@ Before testing it, we expected it to fail, for these reasons:
 1. **The hollow middle.** A plain-coloured disc that overlaps itself between frames leaves its middle unchanged (diagram above).
 2. **The centre lagging behind.** In plain *two*-frame differencing, the blob covers the old and the new position, so its centre is half a step behind the frisbee, always in the same direction.
 3. **Slow and approaching throws.** A disc flying towards the camera hardly moves in the image, so little changes between frames.
-4. **An early simulation** with consecutive frames gave poor results. The first DA review called this test unfair: it used consecutive frames only, while the standard fix is a larger gap.
+4. **An early simulation** with consecutive frames gave poor results. A later check found this test unfair: it used consecutive frames only, while the standard fix is a larger gap.
 
 What the comparison on real clips showed:
 
@@ -143,12 +142,12 @@ What the comparison on real clips showed:
 |---|---|
 | **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall behind it would also be found. |
 | **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by its motion and the images are grainy in dim light. It also searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Both methods instead fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast and tolerates a blurry outline. A Hough-style fit may still help later to get a better ellipse *shape* for cut-off or broken blobs. |
-| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | The same idea as A with more machinery (see [MOG2](#mog2-a-candidate-for-the-shadow-problem) below). With its default settings, MOG2 did clearly worse on our clips: 94% recall / 99% precision at 720p and 73% / 32% at 480p ([review](docs/da_review_2026-12-17_background_update.md)). Its shadow marking may still help, so it will be tried at the shadow test. |
+| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | The same idea as A with more machinery (see [MOG2](#mog2-a-candidate-for-the-shadow-problem) below). With its default settings, MOG2 did clearly worse on our clips: 94% recall / 99% precision at 720p and 73% / 32% at 480p. Its shadow marking may still help, so it will be tried at the shadow test. |
 | **Deep learning** | Outside the project's scope (classical computer vision only), and would need thousands of labelled images. |
 
 Both methods use colour (all three channels) instead of grey brightness, because
 the red frisbee and the red brick have almost the same brightness but different
-colours ([review](docs/da_review_2026-12-16_data.md)).
+colours.
 
 ## Folders
 
@@ -163,7 +162,7 @@ frisbee_vision/
 ├── evaluate.py        # step 5: score the detector against labels/
 ├── show_detections.py # play a clip with the detected frisbee drawn on it
 ├── labels/            # hand-marked frisbee boxes, one CSV per clip
-├── docs/              # brief, recording plan, success definition, reviews
+├── docs/              # brief, recording plan, success definition, summary, walkthrough
 ├── recordings/        # clips waiting to be copied to the USB stick (not in git)
 └── frames/, results/  # local images and outputs (not in git)
 ```
@@ -263,7 +262,7 @@ one function each in `detect.py`:
 | `make_background` | Empty-scene image: the median of the smoothed frames of the first second |
 | `measure_threshold` | Threshold = 1.25 × the noise level of those frames. It adjusts itself to the room and camera settings |
 | `colour_difference` | How different each pixel's colour is from the empty scene |
-| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse. Flags it as *partial* if it comes within 1.5% of the image width of the edge: its shape is then wrong and its centre lies inward. The 1.5% was chosen on only 6 examples and caught 75% of cut-off discs on clips it was not tuned on (see the edge-flag DA review) |
+| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse. Flags it as *partial* if it comes within 1.5% of the image width of the edge: its shape is then wrong and its centre lies inward. The 1.5% was chosen on only 6 examples and caught 75% of cut-off discs on clips it was not tuned on |
 | `update_background` | Blends each frame into the empty scene, so slow changes like shadows and daylight are absorbed (time constant 0.25 s) |
 
 **Method B, three-frame differencing:**
@@ -304,8 +303,7 @@ the two empty clips (`empty_01`), where nothing should ever be detected.
 The remaining 480p misses are the frisbee's shadow on a white pillar (picked
 instead of the frisbee because it was the bigger blob) and a disc that is nearly
 invisible on a dark wall. The difference between the two modes
-comes from the throws, not from resolution or frame rate
-([review](docs/da_review_2026-12-17_e5_results.md)).
+comes from the throws, not from resolution or frame rate.
 
 **See the detections:**
 
@@ -396,11 +394,10 @@ Before unplugging it: `sudo umount /mnt/usb`.
 | [recording_plan.md](docs/recording_plan.md) | Camera setup, lighting, which clips to record |
 | [success_definition.md](docs/success_definition.md) | What counts as a correct detection, and why |
 | [experiment_log.md](docs/experiment_log.md) | Setup notes per recording session |
-| `da_review_*.md` | Independent reviews of the plan, the data and the results |
 
 ## Next steps
 
 1. **Shadow test:** stop shadows from being picked instead of the frisbee. One option to try is OpenCV's MOG2 with its shadow marking switched on (see the MOG2 section above).
-2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes. Compare methods A and B again on these new clips, which neither was tuned on, with all settings fixed beforehand and each method's threshold margin chosen fairly. The DA review suggests throws at three speeds (about 2, 5 and 8 m/s), with an empty and a busy first second, plus throws straight at the camera. A combination of the two methods, as in Collins et al. (2000), is a further option.
+2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes. Compare methods A and B again on these new clips, which neither was tuned on, with all settings fixed beforehand and each method's threshold margin chosen fairly. Suggested: throws at three speeds (about 2, 5 and 8 m/s), with an empty and a busy first second, plus throws straight at the camera. A combination of the two methods, as in Collins et al. (2000), is a further option.
 3. **Tracking:** link detections across frames into a flight path.
 4. **Later stages:** disc orientation from the ellipse, depth, multiple cameras, real time.

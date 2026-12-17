@@ -17,7 +17,7 @@ LEARN_SECONDS = 1.0     # the empty scene is learned from the first second of ea
 UPDATE_SECONDS = 0.25   # how fast the background follows slow changes (see update_background)
 MIN_AREA = 0.0001       # smallest blob that can be the frisbee, as a fraction of the image
 EDGE_MARGIN = 0.015     # a blob this close to the image edge (fraction of the width) is "partial";
-                        # chosen by eye on 6 examples (see docs/da_review_2026-12-17_edge_flag.md)
+                        # chosen by eye on 6 examples
 
 
 def smooth(image):
