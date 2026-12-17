@@ -1,7 +1,7 @@
 """Score the detector against the hand-marked boxes (see docs/success_definition.md).
 
 Usage:
-    python3 evaluate.py                  # every labelled clip
+    python3 evaluate.py                  # every labelled clip, plus the empty clips
     python3 evaluate.py 720p30_side_01   # one clip
 """
 import csv
@@ -41,14 +41,15 @@ def evaluate(name):
     Not judged: frames marked "no frisbee" inside the flight, frames whose box
     is within 5 px of the image edge (frisbee partly out of view), and frames within 3 of
     the marked range (part of the frisbee may be in view there).
+    A clip without labels (an empty clip) counts as frisbee-free throughout.
     Returns a dictionary with the counts, the errors and the longest gap.
     """
     folder = os.path.join("/mnt/usb/frisbee_frames", name)
     image_height, image_width = load_frame(folder, 0).shape[:2]
     fps = frames_per_second(folder)
     found = detect_clip(name)
-    labels = read_labels(name)
-    first, last = min(labels), max(labels)
+    labels = read_labels(name) if os.path.exists(os.path.join("labels", f"{name}.csv")) else {}
+    first, last = (min(labels), max(labels)) if labels else (-10, -10)   # no labels: no flight
 
     result = {"correct": 0, "missed": 0, "wrong": 0, "false_alarm": 0, "empty": 0,
               "errors": [], "gap": 0}
@@ -128,6 +129,7 @@ if __name__ == "__main__":
         names = [sys.argv[1]]
     else:
         names = sorted(f[:-4] for f in os.listdir("labels"))
+        names += sorted(f for f in os.listdir("/mnt/usb/frisbee_frames") if "_empty_" in f)
 
     totals = {}                                        # added up per resolution
     results = []
@@ -144,6 +146,9 @@ if __name__ == "__main__":
     print("Targets: recall >= 90%, precision >= 95%, false alarms <= 1 per 100, "
           "median centre error <= 10% of D, longest gap <= 100 ms")
     for name, result in results:
-        report(name, result)
+        if result["correct"] + result["missed"] == 0:      # empty clip: only false alarms count
+            print(f"{name}: {result['false_alarm']} false alarms in {result['empty']} empty frames")
+        else:
+            report(name, result)
     for resolution, total in totals.items():
         report(f"ALL {resolution}", total, show_range=True)

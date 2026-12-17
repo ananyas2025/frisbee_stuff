@@ -154,20 +154,22 @@ one function each in `detect.py`:
 ## 5. Score the detector
 
 ```bash
-python3 evaluate.py                  # all labelled clips, about 1 minute
+python3 evaluate.py                  # all labelled clips + empty clips, about 1 minute
 python3 evaluate.py 720p30_side_01   # one clip
 ```
 
 Compares every frame with the hand marks, using the targets in
 [docs/success_definition.md](docs/success_definition.md). A detection is correct
 if its centre is within a quarter of the frisbee's width of the hand-marked centre.
+False alarms are counted in the frisbee-free frames of the throw clips and in
+the two empty clips (`empty_01`), where nothing should ever be detected.
 
 **Current results (pilot clips, 17 Dec 2026):**
 
 | | Recall (≥ 90%) | Precision (≥ 95%) | False alarms (≤ 1/100) | Centre error (≤ 10% of width) | |
 |---|---|---|---|---|---|
-| 720p30, 5 clips | 100% | 100% | 0 | 5.1% | PASS |
-| 480p60, 5 clips | 90.7% | 94.9% | 0.2 | 3.5% | not yet |
+| 720p30, 5 throws + 1 empty clip | 100% | 100% | 0 | 5.1% | PASS |
+| 480p60, 5 throws + 1 empty clip | 90.7% | 94.9% | 0.1 | 3.5% | not yet |
 
 The remaining 480p misses are the frisbee's shadow on a white pillar (picked
 instead of the frisbee because it was the bigger blob) and a disc that is nearly
