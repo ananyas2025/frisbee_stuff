@@ -34,7 +34,7 @@ way, recall / precision in %:
 With consecutive frames at 60 fps, the plain-coloured disc overlaps itself between
 frames and only thin crescents change; a larger gap recovers this. On these clips the
 two methods cannot be told apart (paired test p = 0.057 at 480p, and B improves with
-a lower threshold margin). No method has been chosen yet; see the [README](../README.md#two-detection-methods-compared) for pros and cons.
+a lower threshold margin). No method has been chosen yet; see [detection_methods.md](detection_methods.md) for pros and cons.
 
 ## How it was tested
 
@@ -87,7 +87,8 @@ the frisbee's shadow on the white pillar is picked instead of the frisbee.*
 
 ## Code and documents
 
-Repository: `frisbee_vision`. See the [README](../README.md) for every command.
+Repository: `frisbee_vision`. See the [README](../README.md) for every command. Full details: [results.md](results.md),
+[detection_methods.md](detection_methods.md) and [next_steps.md](next_steps.md).
 
 | Code | Purpose |
 |---|---|

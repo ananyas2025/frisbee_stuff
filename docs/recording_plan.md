@@ -59,6 +59,68 @@ repeating three-frame pattern (50 Hz mains, 30 fps). At 10 ms exposure the
 change dropped to about 0.1 grey levels. 10 ms is now the fixed setting.
 Flicker-free lighting would allow shorter exposures (less blur) later.
 
+## Camera settings, and why
+
+| Setting | Value | Why |
+|---|---|---|
+| Auto exposure | off | Auto exposure keeps changing the brightness. The detector compares each frame with a learned "empty scene", so any brightness change would look like an object. |
+| Exposure | 10 ms | Lab lights flicker 100 times a second (see below). 10 ms is exactly one flicker cycle, so every frame gets the same amount of light. It is also short enough to limit motion blur. |
+| Gain | 96 (of 128) | Makes the dim image bright enough to see (see below). The cost is grainier images. |
+| Auto white balance | off | Otherwise the colours would shift during a clip. |
+
+**Why lights flicker at twice the mains frequency.** Mains voltage swings positive
+and negative 50 times a second (in India). A lamp's brightness follows the
+*power*, which peaks at both the positive and the negative peak:
+
+```
+voltage:     /\    /\        (50 cycles per second)
+               \/    \/
+brightness:  /\/\/\/\/\      (100 peaks per second)
+```
+
+So the light pulses every 10 ms. A 10 ms exposure always collects exactly one full
+pulse. With 7 ms, some frames would catch a peak and others a dip, and the
+detector would see the flicker as change. With 60 Hz mains (e.g. the US), the
+exposure would have to be 8.3 ms. Some modern LED lights hardly flicker at all.
+
+**What the gain is for.** A 10 ms exposure in a dim room collects very little light.
+Without gain, pixel values come out tiny (perhaps 5–30 out of 255):
+
+```
+frisbee pixel (12, 10, 25)  vs  wall pixel (10, 9, 20)  →  difference ≈ 5 levels
+```
+
+Pixel values are whole numbers, so contrast smaller than one level is lost.
+Gain amplifies the signal *before* it is turned into whole numbers:
+
+```
+frisbee pixel (60, 50, 125)  vs  wall pixel (50, 45, 100)  →  difference ≈ 26 levels
+```
+
+Gain also amplifies the camera's grain. The detector copes with that by measuring
+the grain in every clip (`measure_threshold`, see the
+[walkthrough](walkthrough.md#measure_thresholdimages-background)). So:
+
+- **gain** makes the image bright enough to see anything;
+- **the threshold** copes with the grain that gain adds.
+
+**Gain is a fixed camera setting**, chosen by hand for this dim room. It is not fitted to the
+clips. The detector does not depend on its value, because the threshold adapts to
+the grain. In a new room you choose the gain once, so the image is reasonably
+bright without washing out. There are three ways to get a brighter image:
+
+| More… | Cost |
+|---|---|
+| exposure time | more motion blur; must stay a multiple of 10 ms because of the flicker |
+| gain | more grain |
+| light in the room | none, so it is the best option |
+
+**Why two modes, 720p at 30 fps and 480p at 60 fps.** The camera cannot record
+colour at 1280×720 and 60 fps, so we had to choose between more detail (720p)
+and more frames per second (60 fps). We recorded both to compare. For catching,
+60 fps is favoured: a new position every 17 ms instead of every 33 ms, so a
+prediction is possible sooner.
+
 ## Camera setup (same for the whole session)
 
 - Put the camera on a tripod. Do not touch it during the session.

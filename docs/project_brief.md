@@ -52,5 +52,4 @@ like an ellipse with five parameters: centre (x0, y0), the two half-axes
 
 ## Later stages (not started)
 
-Multi-camera setup, use of depth, 3D position, physics-based flight model
-(gravity, drag, lift), interception point, arm control.
+See [next_steps.md](next_steps.md#later-stages-not-started).

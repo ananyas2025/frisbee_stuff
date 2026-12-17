@@ -3,7 +3,10 @@
 This document explains every script and function in the project, from recording
 to the final scores, and why each approach was chosen over the alternatives. For
 the short version, see [summary_v1.md](summary_v1.md); for the commands, see the
-[README](../README.md).
+[README](../README.md). The camera settings are explained in the
+[recording plan](recording_plan.md#camera-settings-and-why), the choice between the two
+detection methods in [detection_methods.md](detection_methods.md), and the results in
+[results.md](results.md).
 
 ## The big picture
 
@@ -47,68 +50,13 @@ real-time code later.
 
 ### Camera settings
 
-| Setting | Value | Why |
-|---|---|---|
-| Auto exposure | off | Auto exposure keeps changing the brightness. The detector compares each frame with a learned "empty scene", so any brightness change would look like an object. |
-| Exposure | 10 ms | Lab lights flicker 100 times a second (see below). 10 ms is exactly one flicker cycle, so every frame gets the same amount of light. It is also short enough to limit motion blur. |
-| Gain | 96 (of 128) | Makes the dim image bright enough to see (see below). The cost is grainier images. |
-| Auto white balance | off | Otherwise the colours would shift during a clip. |
-
-**Why lights flicker at twice the mains frequency.** Mains voltage swings positive
-and negative 50 times a second (in India). A lamp's brightness follows the
-*power*, which peaks at both the positive and the negative peak:
-
-```
-voltage:     /\    /\        (50 cycles per second)
-               \/    \/
-brightness:  /\/\/\/\/\      (100 peaks per second)
-```
-
-So the light pulses every 10 ms. A 10 ms exposure always collects exactly one full
-pulse. With 7 ms, some frames would catch a peak and others a dip, and the
-detector would see the flicker as change. With 60 Hz mains (e.g. the US), the
-exposure would have to be 8.3 ms. Some modern LED lights hardly flicker at all.
-
-**What the gain is for.** A 10 ms exposure in a dim room collects very little light.
-Without gain, pixel values come out tiny (perhaps 5–30 out of 255):
-
-```
-frisbee pixel (12, 10, 25)  vs  wall pixel (10, 9, 20)  →  difference ≈ 5 levels
-```
-
-Pixel values are whole numbers, so contrast smaller than one level is lost.
-Gain amplifies the signal *before* it is turned into whole numbers:
-
-```
-frisbee pixel (60, 50, 125)  vs  wall pixel (50, 45, 100)  →  difference ≈ 26 levels
-```
-
-Gain also amplifies the camera's grain. The detector copes with that by measuring
-the grain in every clip (`measure_threshold`, below). So:
-
-- **gain** makes the image bright enough to see anything;
-- **the threshold** copes with the grain that gain adds.
-
-**Gain is a fixed camera setting**, chosen by hand for this dim room. It is not fitted to the
-clips. The detector does not depend on its value, because the threshold adapts to
-the grain. In a new room you choose the gain once, so the image is reasonably
-bright without washing out. There are three ways to get a brighter image:
-
-| More… | Cost |
-|---|---|
-| exposure time | more motion blur; must stay a multiple of 10 ms because of the flicker |
-| gain | more grain |
-| light in the room | none, so it is the best option |
-
-**Why two modes, 720p at 30 fps and 480p at 60 fps.** The camera cannot record
-colour at 1280×720 and 60 fps, so we had to choose between more detail (720p)
-and more frames per second (60 fps). We recorded both to compare. For catching,
-60 fps is favoured: a new position every 17 ms instead of every 33 ms, so a
-prediction is possible sooner.
+The camera settings (auto exposure and white balance off, exposure 10 ms, gain 96,
+two camera modes) and the reasons for each are in the
+[recording plan](recording_plan.md#camera-settings-and-why).
 
 ### Functions
 
-- **`start_camera`** starts the camera program with the settings above, and waits until it reports that it is ready.
+- **`start_camera`** starts the camera program with the camera settings, and waits until it reports that it is ready.
 - **`record_clip`** records one clip:
   1. checks there are at least 2 GB of disk space;
   2. waits for Enter;
@@ -212,127 +160,15 @@ the green box is visibly off and you redraw it.
 
 ### What counts as "correct"
 
-From [success_definition.md](success_definition.md). D is the frisbee's width in the image, taken from
-the hand-drawn box (about 80 px at 720p). A detection is **correct** if its centre
-is within **0.25 × D** of the box's centre: about 20 px, or 7 cm, at 720p.
-
-**Why 0.25 × D.** Published ball-tracking work (e.g. TrackNet) accepts about one
-ball width. But those balls are 5–30 px across. One frisbee width is 27 cm, which
-would accept a detection on the rim, useless for catching. A quarter is strict,
-but still larger than errors we cannot avoid: inaccurate clicking, and motion
-blur stretching the disc. A fraction of D also works at any resolution or distance.
-
-| Target | Value |
-|---|---|
-| Recall: found in the frames where it is visible | ≥ 90% |
-| Precision: detections that are right | ≥ 95% |
-| False alarms | ≤ 1 per 100 frisbee-free frames |
-| Median centre error | ≤ 10% of D |
-| Longest run of missed frames | ≤ 100 ms |
+See [success_definition.md](success_definition.md): what counts as a correct
+detection, why, and the targets.
 
 ---
 
-## 4. The detection methods
+## 4. Method A, the detector: `detect.py`
 
-We built and compared two methods. No choice has been made between them yet.
-
-### Method A: background subtraction
-
-Think of a "spot the difference" puzzle. With a photo of the empty room, anything
-in a new photo that differs from it must be something new, such as the frisbee.
-
-1. **Learn** a picture of the empty scene: the *background*.
-2. **Compare** each new frame with it, pixel by pixel.
-3. **Keep** the pixels that differ by more than the camera's noise.
-4. **Group** neighbouring "different" pixels into blobs. The biggest blob is taken to be the frisbee.
-
-This works only because the camera does not move. If it did, every pixel would
-change.
-
-### Method B: three-frame differencing (`three_frame.py`)
-
-Compare each frame with the frame `gap` frames before and the frame `gap` frames
-after it. **`three_frame_difference(before, current, after)`** takes, for each pixel,
-the *smaller* of its two colour differences. Where the frisbee is now, the pixel
-differs from both other frames. Where it only was (or only will be), it differs
-from just one of them, so taking the smaller keeps only the frisbee's current
-position. **`detect_clip_three_frame(name, gap)`** works like `detect_clip`:
-the threshold is measured from the first second in the same way, and the same
-`find_frisbee` is run on every frame. `gap = 1` means three consecutive frames,
-the classic version and the project's original plan.
-
-### Other methods considered
-
-| Method | Why we did not use it |
-|---|---|
-| **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall would also be found. |
-| **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by motion and grainy in dim light. It searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. We fit an ellipse to the blob's outline with `cv2.fitEllipse` instead, which is fast and tolerates a blurry outline. |
-| **Ready-made background subtractors** (OpenCV's MOG2) | Same idea, more settings, harder to explain step by step. With default settings it did clearly worse on our clips: 73% recall / 32% precision at 480p, against 93% / 93% for ours. Its shadow marking may still help (section 9). |
-| **Deep learning** | Outside the project's scope (classical computer vision), and would need thousands of labelled images. |
-
-### How the two compare
-
-Scored by the same rules on the same clips (recall / precision, %; full tables in
-the [README](../README.md#two-detection-methods-compared)):
-
-| Method | 720p30 | 480p60 | Delay |
-|---|---|---|---|
-| A. Background subtraction | 100 / 100 | 90.7 / 94.9 | none |
-| B. Three-frame, gap 1 (consecutive) | 97.6 / 100 | 38.2 / 65.0 | 1 frame |
-| B. Three-frame, gap 3 | 100 / 100 | 86.8 / 96.7 | 3 frames (50 ms at 60 fps) |
-
-**Why gap 1 fails at 60 fps: the hollow middle.** A frisbee is one plain colour.
-Where the disc covers the same pixels in two compared frames, nothing changes there:
-
-```
-frame t-1:    ●●●●●●
-frame t:        ●●●●●●            moved by 1/3 of its width
-changed:      ●●    ●●            only thin crescents; the middle is missing
-```
-
-At 30 fps the disc moves about 0.6 of its width per frame, so most of it lands on
-new pixels. At 60 fps it moves only about 0.3 of its width, and mostly crescents
-are left. Comparing frames further apart (gap 2–3) increases that movement, and
-recall recovers. The right gap therefore depends on the frame rate
-and on the throw's speed and distance: B works once the disc moves at least about
-half its own length between the compared frames. Each extra frame of gap delays every
-detection by one frame, because the method must wait for frame t+gap.
-
-**Why we first expected frame differencing to fail.** Before testing it, we expected:
-
-1. the hollow middle (above);
-2. the centre lagging behind the frisbee, as in plain *two*-frame differencing, where the blob covers both the old and the new position;
-3. approaching throws vanishing, because they hardly move in the image;
-4. and an early simulation with consecutive frames gave poor results.
-
-A later check found that simulation unfair (consecutive frames only). On real
-clips:
-
-- (1) is real for gap 1 at 60 fps, and a larger gap fixes it;
-- (2) does not apply to the three-frame version: its centre error is as small as A's;
-- (3) did not happen (93% recall on the 480p approach throw with gap 3).
-
-**Pros and cons in short:**
-
-- **A:** sees the whole disc at any speed and adds no delay, but needs an empty first second to learn the scene.
-- **B:** needs no picture of the empty scene and ignores still shadows at once, but needs a gap that suits the speed and delays every detection.
-
-Both keep only the biggest blob, so a bigger moving shadow can win with either.
-At 480p, B made fewer wrong detections (the pillar shadow and edge-clutter clips)
-but missed more frames (the dark wall). A paired test gives p = 0.057, so neither is
-clearly better on these clips, and B's result improves with a lower threshold margin
-(the shared rule was designed for A). Details in the
-[README](../README.md#two-detection-methods-compared).
-
-### Why colour and not grey
-
-The red frisbee and the red brick have almost the same *brightness*. In a grey
-image the frisbee nearly vanishes. Their *colours* differ, so the detector uses
-all three colour channels.
-
----
-
-## 5. The detector: `detect.py`
+Why this method, and how it compares with method B, is in
+[detection_methods.md](detection_methods.md).
 
 ### Settings
 
@@ -489,6 +325,20 @@ frame 110: centre (1211, 413), axes 21 x 69 px, angle 110
 
 ---
 
+## 5. Method B: `three_frame.py`
+
+Compare each frame with the frame `gap` frames before and the frame `gap` frames
+after it. **`three_frame_difference(before, current, after)`** takes, for each pixel,
+the *smaller* of its two colour differences. Where the frisbee is now, the pixel
+differs from both other frames. Where it only was (or only will be), it differs
+from just one of them, so taking the smaller keeps only the frisbee's current
+position. **`detect_clip_three_frame(name, gap)`** works like `detect_clip`:
+the threshold is measured from the first second in the same way, and the same
+`find_frisbee` is run on every frame. `gap = 1` means three consecutive frames,
+the classic version and the project's original plan.
+
+---
+
 ## 6. Scoring: `evaluate.py`
 
 - **`read_labels(name)`** reads the hand marks into `{frame: box or None}`.
@@ -507,6 +357,9 @@ frame 110: centre (1211, 413), axes 21 x 69 px, angle 110
 - **`likely_range(successes, total)`** gives the 95% confidence range (Wilson interval, below).
 - **`report(...)`** prints the scores next to the targets, plus PASS or fail.
 - **The main part** scores each clip, then adds them up per camera mode.
+
+`evaluate()` takes the detector to score as an option, so both methods are scored
+by exactly the same rules.
 
 **The Wilson interval.** A coin that lands heads 9 times in 10 does not land heads exactly
 90% of the time. With so few throws the true rate could be anywhere from about
@@ -534,83 +387,6 @@ USB drive (`/mnt/usb/frisbee_demo/`) instead of showing a window.
 
 ---
 
-## 8. Results and speed
+## Results, limitations and next steps
 
-**Results** (5 throw clips + 1 empty clip per mode, 17 Dec 2026):
-
-| | Recall | Precision | False alarms per 100 empty frames | Median centre error | Verdict |
-|---|---|---|---|---|---|
-| 720p30 | 100% | 100% | 0 | 5.1% of D | PASS |
-| 480p60 | 90.7% | 94.9% | 0.1 | 3.5% of D | borderline |
-
-The empty clips gave no false alarms (0 of 142 frames at 720p, 0 of 288 at 480p).
-The remaining 480p failures:
-
-- a frisbee shadow on a white pillar, picked because it was the bigger blob;
-- a disc almost invisible against a dark wall;
-- small blobs at the image edge.
-
-The difference between the modes comes from the throws, not from resolution or
-frame rate: three of the 480p throws were faster, further away, and passed the
-dark wall and the pillar.
-
-**Speed** (measured on one core of the laptop's AMD Ryzen 7, not including reading
-the image files):
-
-| Step | 720p | 480p |
-|---|---|---|
-| Blur + colour difference | 12.3 ms | 5.0 ms |
-| `find_frisbee` | 0.9 ms | 0.4 ms |
-| `update_background` | 3.3 ms | 1.3 ms |
-| **Total per frame** | **16.4 ms** (a frame arrives every 33 ms) | **6.7 ms** (every 17 ms) |
-
-It keeps up with the camera without any optimisation. NumPy and OpenCV run the
-per-pixel work in compiled code, not in Python loops. Possible speed-ups:
-
-- blur each frame once instead of twice;
-- use more of the 16 cores;
-- once tracking exists, search only a small window around the predicted position.
-
-The later steps are cheap by comparison:
-
-- the D455 computes depth on its own chip;
-- 3D position and a Kalman filter for one object take well under a millisecond.
-
-For catching, the limit is more likely the arm's travel time and how early a good
-prediction exists: the frisbee was visible for only 0.5–1.0 s in the pilot clips.
-
----
-
-## 9. Limitations and next steps
-
-The full list of limitations is in the [README](../README.md#limitations). The most
-important:
-
-- **Shadows.** Only the biggest blob is kept, so a shadow or person bigger than
-  the frisbee is reported instead. In brighter light, shadows get darker.
-- **Low contrast, broken blobs, cut-off discs.** These cause the remaining misses
-  and bad shapes.
-- **Tuned and tested on the same 10 pilot clips**, from one session in dim light
-  with one red frisbee. A fair test needs new clips.
-- **2D, one camera, no tracking, not running live yet.**
-
-**Shadow test, and MOG2.** OpenCV's MOG2 background subtractor can mark shadows. A
-shadow makes a surface darker but keeps its colour tone (a shadowed red brick is
-still red), and MOG2 labels such pixels "shadow" instead of "object". They could
-then be ignored before the biggest blob is chosen. The risk is that a dark frisbee
-on a light wall looks the same and is removed too. The alternative is to add the
-same "darker but same colour" test to our own detector. Both will be compared.
-
-**Next steps:**
-
-1. **Shadow test.**
-2. **New recording session:**
-   - better light;
-   - everyone still for the first 2 seconds;
-   - the same throws recorded in both camera modes;
-   - 60 fps as the main mode.
-3. **2D cleanup tracking** in each camera: predict where the frisbee should be from its last positions, accept only nearby blobs (rejecting shadows and stray blobs), bridge single missed frames, and give partial detections less weight.
-4. **3D position**, from D455 depth or several cameras: test which is more accurate on real throws.
-5. **Orientation:** check the ellipse's angle against the disc's real tilt.
-6. **3D tracker with a physics model** (a frisbee's spin and tilt create lift), predicting the catch point.
-7. **Real time**, connected to the arm.
+See [results.md](results.md) and [next_steps.md](next_steps.md).
