@@ -130,7 +130,7 @@ one function each in `detect.py`:
 | `make_background` | Empty-scene image: the median of the smoothed frames of the first second |
 | `measure_threshold` | Threshold = 1.25 × the noise level of those frames. It adjusts itself to the room and camera settings |
 | `colour_difference` | How different each pixel's colour is from the empty scene |
-| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse |
+| `find_frisbee` | Keeps pixels above the threshold, removes specks, takes the biggest blob (at least 0.01% of the image), fits an ellipse. Flags it as *partial* if it reaches the image edge (shape unreliable) |
 | `update_background` | Blends each frame into the empty scene, so slow changes like shadows and daylight are absorbed (time constant 0.25 s) |
 
 ## 5. Score the detector

@@ -16,6 +16,7 @@ import numpy as np
 LEARN_SECONDS = 1.0     # the empty scene is learned from the first second of each clip
 UPDATE_SECONDS = 0.25   # how fast the background follows slow changes (see update_background)
 MIN_AREA = 0.0001       # smallest blob that can be the frisbee, as a fraction of the image
+EDGE_MARGIN = 0.015     # a blob this close to the image edge (fraction of the width) is "partial"
 
 
 def smooth(image):
@@ -72,8 +73,10 @@ def update_background(background, image, rate):
 def find_frisbee(difference, threshold, min_area):
     """Find the frisbee: the biggest blob of pixels that differ from the background.
 
-    Returns the fitted ellipse ((centre_x, centre_y), (width, height), angle),
-    or None if there is no blob of at least min_area pixels.
+    Returns (ellipse, partial), or None if there is no blob of at least min_area pixels.
+      ellipse: ((centre_x, centre_y), (width, height), angle), as fitted by OpenCV
+      partial: True if the blob reaches (or nearly reaches) the image edge. The frisbee
+               is then partly out of view: its centre is roughly right, its shape is not.
     """
     mask = (difference > threshold).astype(np.uint8)       # 1 = different, 0 = same
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))   # remove specks
@@ -83,7 +86,12 @@ def find_frisbee(difference, threshold, min_area):
     biggest = max(blobs, key=cv2.contourArea)
     if cv2.contourArea(biggest) < min_area or len(biggest) < 5:   # an ellipse needs 5 points
         return None
-    return cv2.fitEllipse(biggest)
+    x, y, width, height = cv2.boundingRect(biggest)        # rectangle around the blob
+    image_height, image_width = mask.shape
+    margin = EDGE_MARGIN * image_width                     # 19 px at 720p, 13 px at 480p
+    partial = (x <= margin or y <= margin or x + width >= image_width - margin
+               or y + height >= image_height - margin)
+    return cv2.fitEllipse(biggest), partial
 
 
 def frames_per_second(folder):
@@ -97,7 +105,7 @@ def detect_clip(name):
     """Run the detector on a whole clip.
 
     The frames of the first LEARN_SECONDS are used to learn the empty scene and
-    the noise level. Returns a dictionary: frame number -> ellipse (or None) for
+    the noise level. Returns a dictionary: frame number -> (ellipse, partial) or None for
     every later frame.
     """
     folder = os.path.join("/mnt/usb/frisbee_frames", name)
@@ -128,7 +136,8 @@ def load_frame(folder, number):
 
 if __name__ == "__main__":
     found = detect_clip(sys.argv[1])
-    for number, ellipse in found.items():
-        if ellipse is not None:
-            (x, y), (axis_1, axis_2), angle = ellipse
-            print(f"frame {number}: centre ({x:.0f}, {y:.0f}), axes {axis_1:.0f} x {axis_2:.0f} px, angle {angle:.0f}")
+    for number, detection in found.items():
+        if detection is not None:
+            (x, y), (axis_1, axis_2), angle = detection[0]
+            print(f"frame {number}: centre ({x:.0f}, {y:.0f}), axes {axis_1:.0f} x {axis_2:.0f} px, "
+                  f"angle {angle:.0f}{'  (partial: at the image edge)' if detection[1] else ''}")

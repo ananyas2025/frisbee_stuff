@@ -4,7 +4,8 @@ Usage:
     python3 show_detections.py 720p30_side_01        # play in a window (quarter speed)
     python3 show_detections.py 720p30_side_01 save   # save a video on the USB stick instead
 
-Red ellipse: what the detector found. Green box: the hand-marked frisbee.
+Red ellipse: what the detector found (yellow if the frisbee is cut off by the
+image edge, so its shape is unreliable). Green box: the hand-marked frisbee.
 Keys in the window: space = pause / continue, q = quit.
 """
 import os
@@ -18,16 +19,18 @@ from evaluate import read_labels
 SPEED = 0.25   # quarter speed, so the frisbee can be followed by eye
 
 
-def draw(image, ellipse, box, number):
+def draw(image, detection, box, number):
     """Return a copy of the image with the hand-marked box (green), the detected
-    ellipse (red) and the frame number drawn on it.
+    ellipse (red, or yellow if partial) and the frame number drawn on it.
     """
     shown = image.copy()
     if box is not None:
         x, y, width, height = box
         cv2.rectangle(shown, (x, y), (x + width, y + height), (0, 255, 0), 1)
-    if ellipse is not None:
-        cv2.ellipse(shown, ellipse, (0, 0, 255), 2)
+    if detection is not None:
+        ellipse, partial = detection
+        colour = (0, 255, 255) if partial else (0, 0, 255)  # yellow if partial, else red
+        cv2.ellipse(shown, ellipse, colour, 2)
     cv2.putText(shown, f"frame {number}", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
     return shown
 
@@ -47,8 +50,8 @@ if __name__ == "__main__":
         height, width = load_frame(folder, 0).shape[:2]
         video = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), 1 / delay, (width, height))
 
-    for number, ellipse in found.items():
-        shown = draw(load_frame(folder, number), ellipse, labels.get(number), number)
+    for number, detection in found.items():
+        shown = draw(load_frame(folder, number), detection, labels.get(number), number)
         if save:
             video.write(shown)
             continue

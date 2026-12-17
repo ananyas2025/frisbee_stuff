@@ -53,7 +53,7 @@ def evaluate(name):
     result = {"correct": 0, "missed": 0, "wrong": 0, "false_alarm": 0, "empty": 0,
               "errors": [], "gap": 0}
     run = 0                                            # frisbee frames missed in a row
-    for number, ellipse in found.items():
+    for number, detection in found.items():
         if first - 3 <= number <= last + 3:            # during the flight
             box = labels.get(number)
             if box is None:
@@ -63,8 +63,8 @@ def evaluate(name):
                 continue                               # cut off by the image edge: not judged
             D = max(width, height)                     # frisbee width in the image
             error = None
-            if ellipse is not None:
-                (centre_x, centre_y), axes, angle = ellipse
+            if detection is not None:
+                (centre_x, centre_y), axes, angle = detection[0]
                 error_x = (centre_x - (x + width / 2)) / D   # as fractions of D
                 error_y = (centre_y - (y + height / 2)) / D
                 error = math.hypot(error_x, error_y)
@@ -80,7 +80,7 @@ def evaluate(name):
                 result["gap"] = max(result["gap"], run / fps)      # in seconds
         else:                                          # frisbee-free frame
             result["empty"] += 1
-            if ellipse is not None:
+            if detection is not None:
                 result["false_alarm"] += 1
     return result
 
