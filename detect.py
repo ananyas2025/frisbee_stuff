@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 
 UPDATE_SECONDS = 0.25   # how fast the background follows slow changes (see update_background)
+MIN_AREA = 0.0001       # smallest blob that can be the frisbee, as a fraction of the image
 
 
 def smooth(image):
@@ -67,6 +68,23 @@ def update_background(background, image, rate):
     cv2.accumulateWeighted(smooth(image).astype(np.float32), background, rate)
 
 
+def find_frisbee(difference, threshold, min_area):
+    """Find the frisbee: the biggest blob of pixels that differ from the background.
+
+    Returns the fitted ellipse ((centre_x, centre_y), (width, height), angle),
+    or None if there is no blob of at least min_area pixels.
+    """
+    mask = (difference > threshold).astype(np.uint8)       # 1 = different, 0 = same
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))   # remove specks
+    blobs, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if len(blobs) == 0:
+        return None
+    biggest = max(blobs, key=cv2.contourArea)
+    if cv2.contourArea(biggest) < min_area or len(biggest) < 5:   # an ellipse needs 5 points
+        return None
+    return cv2.fitEllipse(biggest)
+
+
 def frames_per_second(folder):
     """Work out the frame rate from the timestamps saved with the frames."""
     with open(os.path.join(folder, "timestamps.csv")) as csv_file:
@@ -82,24 +100,20 @@ if __name__ == "__main__":
     def load(number):
         return cv2.imread(os.path.join(folder, f"{number:04d}.png"))
 
-    # E1: learn the empty scene and the noise level from the first 60 frames.
+    # Learn the empty scene and the noise level from the first 60 frames.
     first_images = [load(number) for number in range(60)]
     background = make_background(first_images)
     threshold = measure_threshold(first_images, background)
-    fixed_background = background.copy()          # kept only for the comparison below
+    rate = 1 / (UPDATE_SECONDS * frames_per_second(folder))
+    height, width = background.shape[:2]
+    min_area = MIN_AREA * width * height
+    print(f"Threshold {threshold:.1f}, update rate {rate:.3f}, smallest blob {min_area:.0f} px")
 
-    # E2: the update rate: blend in 1/N of each frame, N = frames in UPDATE_SECONDS.
-    fps = frames_per_second(folder)
-    rate = 1 / (UPDATE_SECONDS * fps)
-    print(f"Background from 60 frames. Threshold: {threshold:.1f}. "
-          f"{fps:.0f} fps, so update rate {rate:.3f} per frame.")
-
-    # Go through the rest of the clip, updating the background after every frame.
+    # Look for the frisbee in every later frame, then update the background.
     for number in range(60, count):
-        update_background(background, load(number), rate)
-
-    # How many pixels of the last frame (no frisbee) look "different"?
-    last = load(count - 1)
-    print(f"Last frame, pixels above the threshold: "
-          f"fixed background {np.sum(colour_difference(last, fixed_background) > threshold)}, "
-          f"updated background {np.sum(colour_difference(last, background) > threshold)}")
+        image = load(number)
+        ellipse = find_frisbee(colour_difference(image, background), threshold, min_area)
+        if ellipse is not None:
+            (x, y), (axis_1, axis_2), angle = ellipse
+            print(f"frame {number}: centre ({x:.0f}, {y:.0f}), axes {axis_1:.0f} x {axis_2:.0f} px, angle {angle:.0f}")
+        update_background(background, image, rate)
