@@ -20,6 +20,24 @@ but not used yet.
    The method doesn't assume the frisbee's colour.
 5. **Score the detector** against the hand marks ([docs/success_definition.md](docs/success_definition.md)).
 
+## Why this method
+
+The camera does not move, so the simplest reliable way to find a moving object is
+**background subtraction**: learn what the empty scene looks like, then flag every
+pixel that looks different from it. The alternatives we considered:
+
+| Method | Why we did not use it |
+|---|---|
+| **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall behind it would also be found. |
+| **Frame differencing** (compare each frame with the previous one) | A moving disc gives two half-blobs or a hollow ring (only the parts that changed between the two frames), and the centre lands between the old and new positions. That error always points the same way, so it does not average out when a flight path is fitted. A disc that moves slowly, or towards the camera, barely shows up at all. |
+| **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by its motion and the images are grainy in dim light. It also searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Instead we fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast and tolerates a blurry outline. |
+| **Ready-made background subtractors** (OpenCV's MOG2, KNN) | They use the same idea with more machinery: several possible background colours per pixel, and built-in shadow marking. They have more settings and are harder to explain step by step. Our simple version passes at 720p. MOG2's shadow marking will be compared at the shadow test. |
+| **Deep learning** | Outside the project's scope (classical computer vision only), and would need thousands of labelled images. |
+
+Colour (all three channels) is used instead of grey brightness because the red
+frisbee and the red brick have almost the same brightness but different colours
+([review](docs/da_review_2026-12-16_data.md)).
+
 ## Folders
 
 ```text
@@ -37,8 +55,8 @@ frisbee_vision/
 └── frames/, results/  # local images and outputs (not in git)
 ```
 
-Recordings and images are large, so they are kept on a USB stick (see below):
-clips in `/mnt/usb/frisbee_recordings/`, images in `/mnt/usb/frisbee_frames/`.
+Recordings and images are saved on a USB drive (see below): clips in
+`/mnt/usb/frisbee_recordings/`, images in `/mnt/usb/frisbee_frames/`.
 
 ## Requirements
 
@@ -151,8 +169,9 @@ if its centre is within a quarter of the frisbee's width of the hand-marked cent
 | 720p30, 5 clips | 100% | 100% | 0 | 5.1% | PASS |
 | 480p60, 5 clips | 90.7% | 94.9% | 0.2 | 3.5% | not yet |
 
-The remaining 480p misses are the frisbee's shadow on a white pillar and a disc
-that is nearly invisible on a dark wall. The difference between the two modes
+The remaining 480p misses are the frisbee's shadow on a white pillar (picked
+instead of the frisbee because it was the bigger blob) and a disc that is nearly
+invisible on a dark wall. The difference between the two modes
 comes from the throws, not from resolution or frame rate
 ([review](docs/da_review_2026-12-17_e5_results.md)).
 
@@ -165,13 +184,38 @@ python3 show_detections.py 720p30_side_01 save   # saves /mnt/usb/frisbee_demo/7
 
 Red ellipse = detector (yellow = partial, near the image edge), green box = hand mark. In the window: space = pause, q = quit.
 
+## Limitations
+
+**What the detector cannot handle yet**
+
+- **Shadows and other moving things.** The detector keeps only the biggest blob that differs from the background. If a shadow (of the frisbee, the thrower or anyone else) or a person in view makes a bigger blob than the frisbee, that is reported instead. This happened with the pillar shadow at 480p, and in brighter light shadows get darker, so this will get worse.
+- **Low contrast.** The frisbee is found only where its colour differs from what is behind it. In front of a similar colour (the dark wall at 480p) it can disappear.
+- **Blobs that break apart.** When parts of the disc are faint, its blob can split into pieces. Only the biggest piece is kept, so the ellipse is too small or wrongly shaped.
+- **Cut-off discs.** `fitEllipse` always returns an ellipse, even for half a disc. Near the image edge, detections are flagged *partial*: their shape is wrong and their centre lies inward. The flag misses some cut-off discs (about 25% on clips it was not tuned on).
+- **A still camera and an empty start.** The camera must not move, and nothing may move in view during the first second of each clip, when the empty scene is learned.
+- **Slow or hovering objects.** The background slowly takes in anything that stays still (time constant 0.25 s). A frisbee that slows down or hovers in place would gradually fade from the detections.
+
+**What has not been tested yet**
+
+- **Tuned and tested on the same clips.** All scores come from the same 10 clips the method was developed on. Most settings measure themselves (threshold, background), but some choices, such as the edge margin, were made while looking at these clips. A fair test needs new clips.
+- **One pilot session.** One room, dim light, one red frisbee, throws at about 1.5–2 m. The camera settings (exposure 10 ms to match 50 Hz mains lighting, gain 96) were chosen by hand for this room.
+- **Unmatched throws.** The 720p and 480p throws were different throws, so the two modes cannot be compared fairly yet.
+- **Few frames.** Each mode has only a few hundred frisbee frames, so the scores are uncertain by several percent (see the ranges printed by `evaluate.py`).
+- **One person's hand marks.** The marks come from one person; most were filled in by the tool between every 5th frame and then checked by eye. Frames where the frisbee touches the image edge are not scored.
+
+**What it does not do yet**
+
+- 2D only: no depth, no 3D position.
+- One camera.
+- No tracking: each frame is handled on its own.
+- No disc orientation: the ellipse's angle has not been checked against reality.
+- Not real-time: it runs on saved images, and its speed has not been measured.
+
 ## USB stick
 
-The laptop has little free disk space, and the stick is too slow to record
-onto directly. So `record.sh` records to `recordings/` and, at the end of each
-set, copies the clips to `/mnt/usb/frisbee_recordings/` if the stick is open
-there. It deletes a laptop copy only after checking that the USB copy is
-identical.
+`record.sh` records to `recordings/` and, at the end of each set, copies the
+clips to `/mnt/usb/frisbee_recordings/` if the USB drive is open there. It
+deletes the laptop copy only after checking that the USB copy is identical.
 
 Open the stick (once after each restart or replug):
 
