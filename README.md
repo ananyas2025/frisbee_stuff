@@ -211,7 +211,7 @@ Red ellipse = detector (yellow = partial, near the image edge), green box = hand
 - No disc orientation: the ellipse's angle has not been checked against reality.
 - Not real-time: it runs on saved images, and its speed has not been measured.
 
-### MOG2: a candidate for the shadow problem
+## MOG2: a candidate for the shadow problem
 
 OpenCV's `cv2.createBackgroundSubtractorMOG2` is a ready-made background subtractor
 (Zivkovic, 2004, building on Stauffer & Grimson, 1999). It works like ours, with two additions:
@@ -266,7 +266,7 @@ Before unplugging it: `sudo umount /mnt/usb`.
 
 ## Next steps
 
-1. **Shadow test:** stop shadows from being picked instead of the frisbee. One option to try is OpenCV's MOG2 with its shadow marking switched on (see below).
+1. **Shadow test:** stop shadows from being picked instead of the frisbee. One option to try is OpenCV's MOG2 with its shadow marking switched on (see the MOG2 section above).
 2. **New recording session:** better light, everyone still for the first 2 seconds, and matched throws in both camera modes.
 3. **Tracking:** link detections across frames into a flight path.
 4. **Later stages:** disc orientation from the ellipse, depth, multiple cameras, real time.
