@@ -126,23 +126,6 @@ After the pilot, we compare the two modes on: blur, how far the frisbee moves
 between frames, how many frames it is visible for, and dropped frames. Then
 pick one mode for session 2.
 
-## Session 2: main dataset (one chosen mode)
+## Session 2
 
-| Clip type | Count | What happens | Tests |
-|---|---|---|---|
-| `empty` | 2 | Empty scene | False detections |
-| `person` | 3 | Thrower does throwing motions **without** a frisbee | Rejecting the thrower's arm |
-| `release` | 3 | Thrower **in view**, real throws across the view | Finding the frisbee as it leaves the hand |
-| `side` | 6 | Across the view, about 1.5–2 m, normal speed; half left→right, half right→left | Baseline |
-| `near` | 3 | Across the view, about 1 m away | Large frisbee in the image |
-| `far` | 3 | Across the view, as far as the lab allows (about 2.5–3 m) | Small frisbee |
-| `fast` / `slow` | 3 + 3 | About 5 m/s / gentle lob | Blur; slow motion that hollows out the motion mask |
-| `tilt` | 4 | Clearly tilted throws, both directions | Ellipse orientation |
-| `approach` | 4 | 30–45° towards the camera side | Hard case for interception |
-| `exit` | 2 | Frisbee leaves the frame mid-flight | Losing the target |
-| `hand` | 1 | Hold the frisbee and slowly move and tilt it in front of the camera, 10 s | Slow motion; ellipse shape without blur |
-
-Unless the type says otherwise, the thrower stays out of view, as in the
-pilot. About 37 clips. **Before you record:** set aside about one third of the clips,
-covering every type, as a *test set*. Never tune settings on the test set;
-use it only to report final results.
+Being planned; not recorded yet.

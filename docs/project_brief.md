@@ -44,7 +44,7 @@ like an ellipse with five parameters: centre (x0, y0), the two half-axes
 - Only one frisbee is in the air at a time.
 - Lighting is bright and steady.
 
-## Open questions to settle with the RA
+## Open questions
 
 - What counts as "reliable"? For example: frisbee found in at least X% of the
   frames where it is visible, with its centre within Y pixels.
