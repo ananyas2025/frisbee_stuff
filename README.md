@@ -260,6 +260,7 @@ Before unplugging it: `sudo umount /mnt/usb`.
 | Document | Contents |
 |---|---|
 | [summary_v1.md](docs/summary_v1.md) | **One-page summary of detector version 1** |
+| [walkthrough.md](docs/walkthrough.md) | **Every script and function explained, and why each approach was chosen** |
 | [project_brief.md](docs/project_brief.md) | The project and its goals |
 | [recording_plan.md](docs/recording_plan.md) | Camera setup, lighting, which clips to record |
 | [success_definition.md](docs/success_definition.md) | What counts as a correct detection, and why |
