@@ -136,7 +136,7 @@ What the comparison on real clips showed:
 | Method | Why it was not used |
 |---|---|
 | **Colour thresholding** ("find red pixels") | Works only for one frisbee colour, and the red brick wall behind it would also be found. |
-| **Hough ellipse detection** (search for ellipse-shaped edges) | Needs clean, sharp edges, but our frisbee is blurred by its motion and the images are grainy in dim light. It also searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Both methods instead fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast and tolerates a blurry outline. A Hough-style fit may still help later to get a better ellipse *shape* for cut-off or broken blobs. |
+| **Hough ellipse detection** (search for ellipse-shaped edges) | It searches over 5 numbers per ellipse (centre x and y, two axes, angle), which is slow. Both methods instead fit an ellipse to the blob's outline with `cv2.fitEllipse`, which is fast. A Hough-style fit may still help later to get a better ellipse *shape* for cut-off or broken blobs. |
 | **Ready-made background subtractors** (OpenCV's MOG2, KNN) | The same idea as A with more machinery (see [MOG2](next_steps.md#mog2-a-candidate-for-the-shadow-problem) in the next steps). With its default settings, MOG2 did clearly worse on our clips: 94% recall / 99% precision at 720p and 73% / 32% at 480p. Its shadow marking may still help, so it will be tried at the shadow test. |
 | **Deep learning** | Outside the project's scope (classical computer vision only), and would need thousands of labelled images. |
 
