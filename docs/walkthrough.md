@@ -391,7 +391,15 @@ chooses what happens to the frames:
 - `demo`: write only the frisbee's flight, plus `DEMO_MARGIN` (0.5 s) before and
   after, to `demos/` in the repository. These are the demo videos linked from the README.
 
-Videos are written as H.264 (`avc1`), which web browsers and GitHub can play.
+Videos are written as H.264 (`avc1`), which web browsers and most video players can play.
+
+**`make_gifs.py`** turns the demo videos into small looping GIFs in `demos/previews/`,
+because GitHub shows GIFs on a page but does not play MP4 files stored in a repository.
+To keep them small, it shrinks each frame to 400 px wide, keeps 7.5 frames per second
+and reduces each frame to 64 colours. **`to_gif_frame(image)`** does the colour
+reduction, always keeping the exact red, green, yellow and white of the drawings, so
+they stay visible. (The camera's grain makes GIFs compress badly: at full size and 256
+colours, the five previews took 29 MB; now 13 MB.)
 
 ---
 

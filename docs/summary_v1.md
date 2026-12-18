@@ -96,6 +96,6 @@ Repository: `frisbee_vision`. See the [README](../README.md) for every command. 
 | `evaluate.py` | The scores above |
 | `show_detections.py` | Plays a clip with the detections drawn on it |
 
-Demo videos: [`demos/`](../demos/) (green box = hand mark, red ellipse = detection,
+Demo videos: [`demos/`](../demos/), with looping previews in the [README](../README.md#demo-videos) (green box = hand mark, red ellipse = detection,
 yellow ellipse = detection cut off by the image edge).
 

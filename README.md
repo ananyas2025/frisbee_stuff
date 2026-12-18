@@ -34,17 +34,19 @@ Details, speed and limitations: [docs/results.md](docs/results.md).
 
 ## Demo videos
 
-Short videos of method A (background subtraction) on the pilot clips, in [`demos/`](demos/).
-Each shows the frisbee's flight plus half a second before and after, at quarter speed.
-Click a file on GitHub to play it (or download it).
+Method A (background subtraction) on the pilot clips. Each shows the frisbee's flight
+plus half a second before and after, at quarter speed. The previews below are small
+looping GIFs; the full-quality MP4 videos are in [`demos/`](demos/) (GitHub does not
+play MP4 files from a repository, so download them and open them in a video player or
+a web browser).
 
-| Video | What it shows |
+| Preview | What it shows |
 |---|---|
-| [720p30_side_01.mp4](demos/720p30_side_01.mp4) | A throw across the view at 30 fps: found in every frame |
-| [720p30_tilt_01.mp4](demos/720p30_tilt_01.mp4) | A tilted disc: yellow (partial) ellipses as it enters at the right edge and leaves at the bottom |
-| [480p60_side_01.mp4](demos/480p60_side_01.mp4) | A 60 fps throw that passes the dark wall, where some frames are missed |
-| [480p60_tilt_01.mp4](demos/480p60_tilt_01.mp4) | The main failure: the frisbee's shadow on the white pillar is picked instead of the frisbee (frames 188–193) |
-| [480p60_approach_01.mp4](demos/480p60_approach_01.mp4) | A throw towards the camera side, with a few wrong detections at the right edge |
+| ![720p30_side_01](demos/previews/720p30_side_01.gif) | **720p30_side_01:** a throw across the view at 30 fps, found in every frame. [MP4](demos/720p30_side_01.mp4) |
+| ![720p30_tilt_01](demos/previews/720p30_tilt_01.gif) | **720p30_tilt_01:** a tilted disc, with yellow (partial) ellipses as it enters at the right edge and leaves at the bottom. [MP4](demos/720p30_tilt_01.mp4) |
+| ![480p60_side_01](demos/previews/480p60_side_01.gif) | **480p60_side_01:** a 60 fps throw that passes the dark wall, where some frames are missed. [MP4](demos/480p60_side_01.mp4) |
+| ![480p60_tilt_01](demos/previews/480p60_tilt_01.gif) | **480p60_tilt_01:** the main failure. The frisbee's shadow on the white pillar is picked instead of the frisbee (frames 188–193). [MP4](demos/480p60_tilt_01.mp4) |
+| ![480p60_approach_01](demos/previews/480p60_approach_01.gif) | **480p60_approach_01:** a throw towards the camera side, with a few wrong detections at the right edge. [MP4](demos/480p60_approach_01.mp4) |
 
 **What the colours mean** (also written at the bottom of every frame):
 
@@ -86,8 +88,9 @@ frisbee_vision/
 ├── three_frame.py     # step 4: method B, three-frame differencing, and its scores
 ├── evaluate.py        # step 5: score the detector against labels/
 ├── show_detections.py # play a clip with the detected frisbee drawn on it
+├── make_gifs.py       # small GIF previews of the demo videos, for this README
 ├── labels/            # hand-marked frisbee boxes, one CSV per clip
-├── demos/             # short demo videos of the detector (MP4)
+├── demos/             # short demo videos of the detector (MP4), previews/ has GIF versions
 ├── docs/              # documents (see Documents above)
 ├── recordings/        # clips waiting to be copied to the USB stick (not in git)
 └── frames/, results/  # local images and outputs (not in git)
@@ -208,6 +211,7 @@ the two empty clips (`empty_01`), where nothing should ever be detected.
 python3 show_detections.py 720p30_side_01        # plays in a window at quarter speed
 python3 show_detections.py 720p30_side_01 save   # saves the whole clip: /mnt/usb/frisbee_demo/720p30_side_01.mp4
 python3 show_detections.py 720p30_side_01 demo   # saves a short demo for GitHub: demos/720p30_side_01.mp4
+python3 make_gifs.py                             # small GIF previews of all demos: demos/previews/*.gif
 ```
 
 In the window: space = pause, q = quit. A `demo` video keeps only the frisbee's
