@@ -32,6 +32,32 @@ but not used yet.
 
 Details, speed and limitations: [docs/results.md](docs/results.md).
 
+## Demo videos
+
+Short videos of method A (background subtraction) on the pilot clips, in [`demos/`](demos/).
+Each shows the frisbee's flight plus half a second before and after, at quarter speed.
+Click a file on GitHub to play it (or download it).
+
+| Video | What it shows |
+|---|---|
+| [720p30_side_01.mp4](demos/720p30_side_01.mp4) | A throw across the view at 30 fps: found in every frame |
+| [720p30_tilt_01.mp4](demos/720p30_tilt_01.mp4) | A tilted disc: yellow (partial) ellipses as it enters at the right edge and leaves at the bottom |
+| [480p60_side_01.mp4](demos/480p60_side_01.mp4) | A 60 fps throw that passes the dark wall, where some frames are missed |
+| [480p60_tilt_01.mp4](demos/480p60_tilt_01.mp4) | The main failure: the frisbee's shadow on the white pillar is picked instead of the frisbee (frames 188–193) |
+| [480p60_approach_01.mp4](demos/480p60_approach_01.mp4) | A throw towards the camera side, with a few wrong detections at the right edge |
+
+**What the colours mean** (also written at the bottom of every frame):
+
+- **Green box:** the frisbee as marked by hand, the right answer.
+- **Red ellipse:** what the detector found. An ellipse on the green box is a correct
+  detection, an ellipse somewhere else is a wrong one, and a green box with no ellipse
+  is a missed frame.
+- **Yellow ellipse:** a detection that reaches the image edge (*partial*). The frisbee is
+  partly out of view, so the ellipse's shape is unreliable and its centre lies slightly
+  inward of the true centre.
+
+To make these videos again, or for another clip, see [See the detections](#5-score-the-detector) below.
+
 ## Documents
 
 Suggested reading order:
@@ -61,6 +87,7 @@ frisbee_vision/
 ├── evaluate.py        # step 5: score the detector against labels/
 ├── show_detections.py # play a clip with the detected frisbee drawn on it
 ├── labels/            # hand-marked frisbee boxes, one CSV per clip
+├── demos/             # short demo videos of the detector (MP4)
 ├── docs/              # documents (see Documents above)
 ├── recordings/        # clips waiting to be copied to the USB stick (not in git)
 └── frames/, results/  # local images and outputs (not in git)
@@ -179,10 +206,14 @@ the two empty clips (`empty_01`), where nothing should ever be detected.
 
 ```bash
 python3 show_detections.py 720p30_side_01        # plays in a window at quarter speed
-python3 show_detections.py 720p30_side_01 save   # saves /mnt/usb/frisbee_demo/720p30_side_01.mp4
+python3 show_detections.py 720p30_side_01 save   # saves the whole clip: /mnt/usb/frisbee_demo/720p30_side_01.mp4
+python3 show_detections.py 720p30_side_01 demo   # saves a short demo for GitHub: demos/720p30_side_01.mp4
 ```
 
-Red ellipse = detector (yellow = partial, near the image edge), green box = hand mark. In the window: space = pause, q = quit.
+In the window: space = pause, q = quit. A `demo` video keeps only the frisbee's
+flight plus half a second before and after (`DEMO_MARGIN`), so it stays small. All
+videos are saved as H.264, which plays in web browsers and on GitHub. The colours
+are explained under [Demo videos](#demo-videos) above.
 
 ## USB stick
 

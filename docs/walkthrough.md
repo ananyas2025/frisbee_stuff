@@ -378,12 +378,20 @@ claiming certainty from a handful of frames. Wilson does not.
 ## 7. Seeing it: `show_detections.py`
 
 Runs the detector, then plays the clip at quarter speed with the overlays:
-- the hand-marked box in green;
-- the detected ellipse in red, or yellow if partial;
-- the frame number.
+- the hand-marked box in green (the right answer);
+- the detected ellipse in red, or yellow if partial (the frisbee is cut off by the image edge, so the ellipse's shape is unreliable);
+- the frame number;
+- a legend at the bottom explaining the three colours.
 
-**`draw(...)`** puts the overlays on one frame. With `save`, it writes an MP4 to the
-USB drive (`/mnt/usb/frisbee_demo/`) instead of showing a window.
+**`draw(...)`** puts the overlays on one frame. The second word on the command line
+chooses what happens to the frames:
+
+- nothing: show them in a window;
+- `save`: write the whole clip as an MP4 to the USB drive (`/mnt/usb/frisbee_demo/`);
+- `demo`: write only the frisbee's flight, plus `DEMO_MARGIN` (0.5 s) before and
+  after, to `demos/` in the repository. These are the demo videos linked from the README.
+
+Videos are written as H.264 (`avc1`), which web browsers and GitHub can play.
 
 ---
 

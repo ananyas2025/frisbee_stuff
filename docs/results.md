@@ -10,6 +10,7 @@
 | 480p60 | 90.7% | 94.9% | 0.1 | 3.5% of D | borderline |
 
 The empty clips gave no false alarms (0 of 142 frames at 720p, 0 of 288 at 480p).
+The failures below can be seen in the [demo videos](../README.md#demo-videos).
 The remaining 480p failures:
 
 - a frisbee shadow on a white pillar, picked because it was the bigger blob;
