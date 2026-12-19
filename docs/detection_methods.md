@@ -106,6 +106,29 @@ frame rate; set in frames, it does not. A slower throw needs a larger gap, and a
 that flies straight at the camera, or stops, defeats B. Each extra frame of gap also delays every detection by one frame,
 because the method has to wait for frame t+gap.
 
+## Method B's delay
+
+B can only decide on frame t once frame t+gap has arrived, so every answer comes
+gap ÷ fps late. A only waits for its own computing. Measured from the hand marks:
+
+| Setting | Delay | Disc flies meanwhile | Straight-line guess over the delay is off by (median) |
+|---|---|---|---|
+| 480p60, gap 3 | 50 ms | 0.22–0.29 m | about 2 cm |
+| 720p30, gap 2 | 67 ms | 0.28–0.35 m | about 3 cm |
+| 720p30, gap 3 | 100 ms | 0.42–0.53 m | about 4.6 cm |
+
+- A catching robot must guess ahead anyway, and the delay makes that guess reach
+  further. The delay B needs is set by the throw speed, not the frame rate (the disc
+  must move about half its length, above), but 60 fps lets it be chosen in 17 ms
+  steps instead of 33 ms.
+- In each clip's last `gap` frames there is no frame t+gap, so B returns "no frisbee"
+  there. This does not affect our scores, because every clip ends after the disc
+  has left the image. Live, the same problem appears at the catch: B has not yet
+  decided on the newest frames, which show the disc closest to the gripper.
+- `evaluate.py` checks *whether* the disc was found in each frame, not *when* the
+  answer was ready, so this delay does not show in the scores.
+- A past-frames-only version of B (see the cons below) has no delay.
+
 ## Pros and cons
 
 | | A. Background subtraction | B. Three-frame differencing |
